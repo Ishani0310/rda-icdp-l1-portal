@@ -1,0 +1,1213 @@
+(function () {
+  const {
+    DEFAULT_CONFIG,
+    CONFIG_FIELDS,
+    SECTIONS,
+    getFieldRequirementDisplay,
+    computeDerivedFields,
+    evaluateFieldStatus,
+    toNum
+  } = window.L1Schema;
+
+  const state = {
+    token: localStorage.getItem('l1_portal_token') || '',
+    contracts: [],
+    activeContractId: null,
+    activeContract: null,
+    contractors: [],
+    editingId: null,
+    editingContractId: null,
+    activeSectionIndex: 0,
+    formData: createEmptyFormData(),
+    summaryId: null,
+    currentRouteMode: 'contracts'
+  };
+
+  const els = {
+    loginScreen: document.getElementById('login-screen'),
+    loginForm: document.getElementById('login-form'),
+    loginPassword: document.getElementById('login-password'),
+    loginError: document.getElementById('login-error'),
+    appShell: document.getElementById('app-shell'),
+    storagePill: document.getElementById('storage-status-pill'),
+    toast: document.getElementById('toast'),
+
+    headerSheetBadge: document.getElementById('header-sheet-badge'),
+    headerContractNo: document.getElementById('header-contract-no'),
+    headerProjectTitle: document.getElementById('header-project-title'),
+    headerRoadTitle: document.getElementById('header-road-title'),
+
+    leftSidebar: document.getElementById('left-sidebar'),
+    sidebarBackdrop: document.getElementById('sidebar-backdrop'),
+    sidebarOpenBtn: document.getElementById('sidebar-open-btn'),
+    sidebarCloseBtn: document.getElementById('sidebar-close-btn'),
+    sideActiveContractGroup: document.getElementById('side-active-contract-group'),
+    sideActiveContractTag: document.getElementById('side-active-contract-tag'),
+    sideQuickContractsGroup: document.getElementById('side-quick-contracts-group'),
+    sideContractsList: document.getElementById('side-contracts-list'),
+
+    navContractsBtn: document.getElementById('nav-contracts-btn'),
+    navListBtn: document.getElementById('nav-list-btn'),
+    navSettingsBtn: document.getElementById('nav-settings-btn'),
+    navAddContractBtn: document.getElementById('nav-add-contract-btn'),
+    navAddBtn: document.getElementById('nav-add-btn'),
+
+    viewContracts: document.getElementById('view-contracts'),
+    viewList: document.getElementById('view-list'),
+    viewForm: document.getElementById('view-form'),
+    viewSummary: document.getElementById('view-summary'),
+    viewSettings: document.getElementById('view-settings'),
+
+    contractSearchInput: document.getElementById('contract-search-input'),
+    contractsNewBtn: document.getElementById('contracts-new-btn'),
+    contractsEmpty: document.getElementById('contracts-empty'),
+    contractsGrid: document.getElementById('contracts-grid'),
+
+    openSettingsInlineBtn: document.getElementById('open-settings-inline-btn'),
+    listAddContractorBtn: document.getElementById('list-add-contractor-btn'),
+    statTotal: document.getElementById('stat-total'),
+    statResponsive: document.getElementById('stat-responsive'),
+    statEstimate: document.getElementById('stat-estimate'),
+    statLowest: document.getElementById('stat-lowest'),
+    searchInput: document.getElementById('search-input'),
+    contractorsEmpty: document.getElementById('contractors-empty'),
+    contractorsTableWrap: document.getElementById('contractors-table-wrap'),
+    contractorsTbody: document.getElementById('contractors-tbody'),
+
+    backToListBtn: document.getElementById('back-to-list-btn'),
+    formPageTitle: document.getElementById('form-page-title'),
+    saveTopBtn: document.getElementById('save-top-btn'),
+    sectionNav: document.getElementById('section-nav'),
+    activeSectionHeader: document.getElementById('active-section-header'),
+    formFieldsContainer: document.getElementById('form-fields-container'),
+    contractorForm: document.getElementById('contractor-form'),
+    prevSectionBtn: document.getElementById('prev-section-btn'),
+    nextSectionBtn: document.getElementById('next-section-btn'),
+
+    summaryBackBtn: document.getElementById('summary-back-btn'),
+    summaryEditBtn: document.getElementById('summary-edit-btn'),
+    summaryPrintBtn: document.getElementById('summary-print-btn'),
+    summaryTitle: document.getElementById('summary-title'),
+    summarySheet: document.getElementById('summary-sheet'),
+
+    settingsBackBtn: document.getElementById('settings-back-btn'),
+    settingsPageTitle: document.getElementById('settings-page-title'),
+    settingsCancelBtn: document.getElementById('settings-cancel-btn'),
+    settingsSaveTopBtn: document.getElementById('settings-save-top-btn'),
+    settingsForm: document.getElementById('settings-form'),
+    settingsFieldsContainer: document.getElementById('settings-fields-container')
+  };
+
+  function createEmptyFormData(defaultContractorNumber = '') {
+    const obj = {
+      contractorNumber: defaultContractorNumber,
+      qualification: 'Pending',
+      comments: {},
+      flags: {}
+    };
+    for (const sec of SECTIONS) {
+      for (const f of sec.fields) {
+        if (f.type !== 'computed' && !(f.key in obj)) {
+          obj[f.key] = f.key === 'contractorNumber' ? defaultContractorNumber : '';
+        }
+      }
+    }
+    return obj;
+  }
+
+  function getNextContractorNumber() {
+    let maxNum = 0;
+    for (const c of state.contractors) {
+      const n = toNum(c.contractorNumber);
+      if (n !== null && n > maxNum) maxNum = Math.trunc(n);
+    }
+    return maxNum + 1;
+  }
+
+  function formatNumber(val, decimals = 2) {
+    const n = toNum(val);
+    if (n === null) return '—';
+    return n.toLocaleString('en-US', {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  let toastTimer = null;
+  function showToast(msg, isError = false) {
+    els.toast.textContent = msg;
+    els.toast.classList.remove('hidden', 'toast-error');
+    if (isError) els.toast.classList.add('toast-error');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      els.toast.classList.add('hidden');
+    }, 3200);
+  }
+
+  async function api(url, options = {}) {
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
+    if (state.token) {
+      headers.Authorization = `Bearer ${state.token}`;
+    }
+    const res = await fetch(url, Object.assign({}, options, { headers }));
+    if (res.status === 401) {
+      showLogin();
+      throw new Error('Authentication required');
+    }
+    const json = await res.json();
+    if (!res.ok) {
+      throw new Error(json.error || 'Request failed');
+    }
+    return json;
+  }
+
+  function showLogin() {
+    els.loginScreen.classList.remove('hidden');
+    els.appShell.classList.add('hidden');
+  }
+
+  function showApp() {
+    els.loginScreen.classList.add('hidden');
+    els.appShell.classList.remove('hidden');
+  }
+
+  function buildHash(viewName) {
+    if (viewName === 'contracts') return '#contracts';
+    if (viewName === 'settings') {
+      return state.editingContractId
+        ? `#contract/${encodeURIComponent(state.editingContractId)}/settings`
+        : '#contracts/new';
+    }
+    if (!state.activeContractId) return '#contracts';
+    const cid = encodeURIComponent(state.activeContractId);
+    if (viewName === 'summary' && state.summaryId) {
+      return `#contract/${cid}/summary/${encodeURIComponent(state.summaryId)}`;
+    }
+    if (viewName === 'form') {
+      const secNum = state.activeSectionIndex + 1;
+      return state.editingId
+        ? `#contract/${cid}/edit/${encodeURIComponent(state.editingId)}/section/${secNum}`
+        : `#contract/${cid}/new/section/${secNum}`;
+    }
+    return `#contract/${cid}/list`;
+  }
+
+  function pushRoute(viewName, replace = false) {
+    const hash = buildHash(viewName);
+    if (replace) {
+      window.history.replaceState(null, '', hash);
+    } else if (window.location.hash !== hash) {
+      window.history.pushState(null, '', hash);
+    }
+  }
+
+  function openSidebar() {
+    els.leftSidebar.classList.add('open');
+    els.sidebarBackdrop.classList.remove('hidden');
+  }
+
+  function closeSidebar() {
+    els.leftSidebar.classList.remove('open');
+    els.sidebarBackdrop.classList.add('hidden');
+  }
+
+  function renderSidebar(viewName) {
+    const inContract = Boolean(state.activeContractId) && viewName !== 'contracts' && !(viewName === 'settings' && !state.editingContractId);
+    els.sideActiveContractGroup.classList.toggle('hidden', !inContract);
+    if (inContract && state.activeContract) {
+      els.sideActiveContractTag.textContent = state.activeContract.contractNumber || '';
+    }
+
+    els.navContractsBtn.classList.toggle('active', viewName === 'contracts');
+    els.navAddContractBtn.classList.toggle('active', viewName === 'settings' && !state.editingContractId);
+    els.navListBtn.classList.toggle('active', viewName === 'list' || viewName === 'summary');
+    els.navAddBtn.classList.toggle('active', viewName === 'form');
+    els.navSettingsBtn.classList.toggle('active', viewName === 'settings' && Boolean(state.editingContractId));
+
+    if (state.contracts.length > 0) {
+      els.sideQuickContractsGroup.classList.remove('hidden');
+      els.sideContractsList.innerHTML = state.contracts
+        .map((c) => {
+          const isActive = inContract && c.id === state.activeContractId;
+          return `
+            <button type="button" class="side-contract-link ${isActive ? 'active' : ''}" data-side-contract-id="${escapeHtml(c.id)}">
+              <span class="side-contract-name">${escapeHtml(c.contractNumber)}</span>
+              <span class="side-contract-count">${c.contractorCount || 0}</span>
+            </button>
+          `;
+        })
+        .join('');
+    } else {
+      els.sideQuickContractsGroup.classList.add('hidden');
+      els.sideContractsList.innerHTML = '';
+    }
+  }
+
+  function switchView(viewName, options = {}) {
+    els.viewContracts.classList.toggle('hidden', viewName !== 'contracts');
+    els.viewList.classList.toggle('hidden', viewName !== 'list');
+    els.viewForm.classList.toggle('hidden', viewName !== 'form');
+    els.viewSummary.classList.toggle('hidden', viewName !== 'summary');
+    els.viewSettings.classList.toggle('hidden', viewName !== 'settings');
+
+    if (viewName === 'contracts') state.currentRouteMode = 'contracts';
+    else if (viewName === 'list') state.currentRouteMode = `list:${state.activeContractId}`;
+    else if (viewName === 'settings') state.currentRouteMode = `settings:${state.editingContractId || 'new'}`;
+    else if (viewName === 'summary') state.currentRouteMode = `summary:${state.activeContractId}:${state.summaryId || ''}`;
+
+    renderHeader(viewName);
+    renderSidebar(viewName);
+    closeSidebar();
+
+    if (!options.skipHistory) {
+      pushRoute(viewName, Boolean(options.replace));
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function renderHeader(viewName) {
+    const inContract = Boolean(state.activeContract) && viewName !== 'contracts' && !(viewName === 'settings' && !state.editingContractId);
+    if (!inContract) {
+      els.headerSheetBadge.textContent = 'RESPONSIVENESS CHECK (L1)';
+      els.headerContractNo.textContent = `${state.contracts.length} Contract${state.contracts.length === 1 ? '' : 's'}`;
+      els.headerProjectTitle.textContent = 'L1 Responsiveness Check Portal';
+      els.headerRoadTitle.textContent = 'Select a Contract Number below or create a new Contract Number to enter contractors separately.';
+      return;
+    }
+
+    const cfg = state.activeContract;
+    els.headerSheetBadge.textContent = cfg.sheetTitle || 'RESPONSIVENESS CHECK (L1)';
+    els.headerContractNo.textContent = cfg.contractNumber || 'Contract';
+    els.headerProjectTitle.textContent = cfg.project || cfg.contractNumber || 'Contract';
+    els.headerRoadTitle.textContent = cfg.roadTitle || 'Click "Contract Settings" to update project description or L1 requirement benchmarks.';
+
+    const estSubTotal1 = cfg.requirements && toNum(cfg.requirements.engineerEstimateSubTotal1);
+    els.statEstimate.textContent = estSubTotal1 !== null ? `Rs. ${formatNumber(estSubTotal1)}` : 'Not Set';
+  }
+
+  function updateStoragePill(storage) {
+    if (!storage) return;
+    els.storagePill.textContent = storage.mode === 'mongodb' ? 'MongoDB Connected' : 'Local File Mode';
+    els.storagePill.title = storage.connectionLabel || '';
+  }
+
+  async function loadContracts() {
+    const data = await api('/api/contracts');
+    state.contracts = data.contracts || [];
+    updateStoragePill(data.storage);
+    renderContractsGrid();
+  }
+
+  async function loadContractWorkspace(contractId) {
+    const data = await api(`/api/contracts/${encodeURIComponent(contractId)}/contractors`);
+    state.activeContractId = contractId;
+    state.activeContract = data.contract;
+    state.contractors = data.contractors || [];
+    updateStoragePill(data.storage);
+    renderContractorsList();
+  }
+
+  function renderContractsGrid() {
+    const query = (els.contractSearchInput.value || '').trim().toLowerCase();
+    const filtered = state.contracts.filter((c) => {
+      if (!query) return true;
+      return (
+        String(c.contractNumber || '').toLowerCase().includes(query) ||
+        String(c.project || '').toLowerCase().includes(query) ||
+        String(c.roadTitle || '').toLowerCase().includes(query)
+      );
+    });
+
+    if (filtered.length === 0) {
+      els.contractsEmpty.classList.remove('hidden');
+      els.contractsGrid.classList.add('hidden');
+      els.contractsGrid.innerHTML = '';
+      return;
+    }
+
+    els.contractsEmpty.classList.add('hidden');
+    els.contractsGrid.classList.remove('hidden');
+
+    els.contractsGrid.innerHTML = filtered
+      .map((cfg) => {
+        const total = cfg.contractorCount || 0;
+        const resp = cfg.responsiveCount || 0;
+        return `
+          <div class="contract-card">
+            <div class="contract-card-top">
+              <span class="contract-num-badge">${escapeHtml(cfg.contractNumber)}</span>
+              <span class="pill pill-neutral">${total} Contractor${total === 1 ? '' : 's'}${total > 0 ? ` • ${resp} Responsive` : ''}</span>
+            </div>
+            <h3 class="contract-card-title">${escapeHtml(cfg.project || 'Untitled Project')}</h3>
+            <p class="contract-card-desc">${escapeHtml(cfg.roadTitle || 'No description entered yet.')}</p>
+            <div class="contract-card-actions">
+              <button class="btn btn-sm btn-primary" data-contract-action="open" data-contract-id="${escapeHtml(cfg.id)}">Open Contractors</button>
+              <button class="btn btn-sm btn-secondary" data-contract-action="settings" data-contract-id="${escapeHtml(cfg.id)}">Settings</button>
+              <button class="btn btn-sm btn-danger" data-contract-action="delete" data-contract-id="${escapeHtml(cfg.id)}">Delete</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function renderContractorsList() {
+    const query = (els.searchInput.value || '').trim().toLowerCase();
+    const filtered = state.contractors.filter((c) => {
+      if (!query) return true;
+      return (
+        String(c.contractorNumber ?? '').toLowerCase().includes(query) ||
+        String(c.bidderName || '').toLowerCase().includes(query) ||
+        String(c.cidaRegNo || '').toLowerCase().includes(query) ||
+        String(c.grade || '').toLowerCase().includes(query)
+      );
+    });
+
+    const total = state.contractors.length;
+    const responsiveCount = state.contractors.filter((c) => c.qualification === 'Responsive').length;
+    const rankedBids = state.contractors
+      .map((c) => toNum(c.subTotal1))
+      .filter((n) => n !== null && n > 0)
+      .sort((a, b) => a - b);
+
+    els.statTotal.textContent = String(total);
+    els.statResponsive.textContent = String(responsiveCount);
+    els.statLowest.textContent = rankedBids.length ? `Rs. ${formatNumber(rankedBids[0])}` : '—';
+
+    if (filtered.length === 0) {
+      els.contractorsEmpty.classList.remove('hidden');
+      els.contractorsTableWrap.classList.add('hidden');
+      els.contractorsTbody.innerHTML = '';
+      return;
+    }
+
+    els.contractorsEmpty.classList.add('hidden');
+    els.contractorsTableWrap.classList.remove('hidden');
+
+    els.contractorsTbody.innerHTML = filtered
+      .map((c) => {
+        const qual = c.qualification || 'Pending';
+        const qualClass =
+          qual === 'Responsive' ? 'pill-pass' : qual === 'Non-Responsive' ? 'pill-fail' : 'pill-warn';
+        const pct =
+          c.percentageChange !== null && c.percentageChange !== undefined
+            ? `${c.percentageChange > 0 ? '+' : ''}${formatNumber(c.percentageChange)}%`
+            : '—';
+
+        return `
+          <tr>
+            <td data-label="Contractor No."><span class="contractor-num-pill">No. ${escapeHtml(c.contractorNumber ?? '—')}</span></td>
+            <td data-label="Contractor Name">
+              <strong>${escapeHtml(c.bidderName)}</strong>
+              <div class="muted">${escapeHtml(c.address || '')}</div>
+            </td>
+            <td data-label="Rank"><strong>${c.rank ? `#${c.rank}` : '—'}</strong></td>
+            <td data-label="CIDA / Grade">${escapeHtml(c.cidaRegNo || '—')} ${c.grade ? `(${escapeHtml(c.grade)})` : ''}</td>
+            <td data-label="Liquid Asset (Mn)">${c.liquidAssetAvailable !== null ? `${formatNumber(c.liquidAssetAvailable)} Mn` : '—'}</td>
+            <td data-label="Sub Total 1 (Rs)"><strong>${c.subTotal1 !== null ? formatNumber(c.subTotal1) : '—'}</strong></td>
+            <td data-label="% Change">${pct}</td>
+            <td data-label="Qualification"><span class="pill ${qualClass}">${escapeHtml(qual)}</span></td>
+            <td data-label="Actions">
+              <div class="actions-cell">
+                <button class="btn btn-sm btn-secondary" data-action="summary" data-id="${escapeHtml(c.id)}">Summary</button>
+                <button class="btn btn-sm btn-primary" data-action="edit" data-id="${escapeHtml(c.id)}">Edit Form</button>
+                <button class="btn btn-sm btn-danger" data-action="delete" data-id="${escapeHtml(c.id)}">Delete</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
+  }
+
+  async function openContractList(contractId, options = {}) {
+    await loadContractWorkspace(contractId);
+    switchView('list', options);
+  }
+
+  function openNewForm() {
+    if (!state.activeContractId) return;
+    state.editingId = null;
+    state.activeSectionIndex = 0;
+    const nextNum = getNextContractorNumber();
+    state.formData = createEmptyFormData(nextNum);
+    state.currentRouteMode = `new:${state.activeContractId}`;
+    els.formPageTitle.textContent = `Add Contractor No. ${nextNum}`;
+    renderForm();
+    switchView('form');
+  }
+
+  function openEditForm(id) {
+    const found = state.contractors.find((c) => c.id === id);
+    if (!found) return;
+    state.editingId = id;
+    state.activeSectionIndex = 0;
+    const copy = createEmptyFormData();
+    Object.assign(copy, found);
+    copy.comments = Object.assign({}, found.comments || {});
+    copy.flags = Object.assign({}, found.flags || {});
+    state.formData = copy;
+    state.currentRouteMode = `edit:${state.activeContractId}:${id}`;
+    els.formPageTitle.textContent = `Edit Contractor No. ${found.contractorNumber ?? ''}: ${found.bidderName}`;
+    renderForm();
+    switchView('form');
+  }
+
+  function renderSectionNav() {
+    els.sectionNav.innerHTML = SECTIONS.map((sec, idx) => {
+      const editableFields = sec.fields.filter((f) => f.type !== 'computed');
+      const filled = editableFields.filter((f) => {
+        const v = state.formData[f.key];
+        return v !== null && v !== undefined && String(v).trim() !== '';
+      }).length;
+      const activeClass = idx === state.activeSectionIndex ? 'active' : '';
+      return `
+        <button type="button" class="section-nav-btn ${activeClass}" data-section-idx="${idx}">
+          <span>${escapeHtml(sec.title)}</span>
+          <span class="section-count">${filled}/${editableFields.length}</span>
+        </button>
+      `;
+    }).join('');
+  }
+
+  function renderForm() {
+    renderSectionNav();
+    const activeTab = els.sectionNav.querySelector('.section-nav-btn.active');
+    if (activeTab && window.innerWidth <= 960) {
+      activeTab.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    }
+    const sec = SECTIONS[state.activeSectionIndex];
+    const cfg = state.activeContract || DEFAULT_CONFIG;
+    const computed = computeDerivedFields(state.formData, cfg);
+
+    els.activeSectionHeader.innerHTML = `
+      <h3>${escapeHtml(sec.title)}</h3>
+      <p>${escapeHtml(sec.subtitle)}</p>
+    `;
+
+    els.prevSectionBtn.disabled = state.activeSectionIndex === 0;
+    els.nextSectionBtn.disabled = state.activeSectionIndex === SECTIONS.length - 1;
+
+    const parts = [];
+    for (const field of sec.fields) {
+      if (field.groupTitle) {
+        parts.push(`<div class="group-divider">${escapeHtml(field.groupTitle)}</div>`);
+      }
+
+      const rawVal = field.type === 'computed' ? computed[field.key] : state.formData[field.key];
+      const status = evaluateFieldStatus(field, rawVal, cfg);
+      const reqDisplay = getFieldRequirementDisplay(field, cfg);
+      const commentText = (state.formData.comments && state.formData.comments[field.key]) || '';
+      const flagVal = (state.formData.flags && state.formData.flags[field.key]) || 'normal';
+
+      const cardClasses = ['field-card'];
+      if (field.type === 'computed') cardClasses.push('computed-card');
+      if (flagVal === 'highlight') cardClasses.push('flag-highlight');
+      if (flagVal === 'issue') cardClasses.push('flag-issue');
+
+      let statusPill = '';
+      if (status === 'pass') statusPill = '<span class="pill pill-pass">Meets Req</span>';
+      else if (status === 'fail') statusPill = '<span class="pill pill-fail">Below Req</span>';
+      else if (status === 'warn') statusPill = '<span class="pill pill-warn">Check</span>';
+
+      let inputHtml = '';
+      if (field.type === 'computed') {
+        let displayVal = '—';
+        if (rawVal !== null && rawVal !== undefined) {
+          if (field.isInteger) displayVal = String(rawVal);
+          else if (field.isPercent) displayVal = `${formatNumber(rawVal)}%`;
+          else displayVal = `${formatNumber(rawVal)}${field.unit ? ` ${field.unit}` : ''}`;
+        } else if (field.key === 'rank' && state.editingId) {
+          const saved = state.contractors.find((c) => c.id === state.editingId);
+          if (saved && saved.rank) displayVal = `#${saved.rank}`;
+        }
+        inputHtml = `
+          <div class="computed-box" data-computed-key="${escapeHtml(field.key)}">${escapeHtml(displayVal)}</div>
+        `;
+      } else if (field.type === 'select') {
+        const opts = [''].concat(field.options || []);
+        inputHtml = `
+          <select class="field-control" data-field-key="${escapeHtml(field.key)}">
+            ${opts
+              .map((opt) => {
+                const selected = String(rawVal ?? '') === opt ? 'selected' : '';
+                const label = opt === '' ? '— Select —' : opt;
+                return `<option value="${escapeHtml(opt)}" ${selected}>${escapeHtml(label)}</option>`;
+              })
+              .join('')}
+          </select>
+        `;
+      } else if (field.type === 'textarea') {
+        inputHtml = `
+          <textarea class="field-control" data-field-key="${escapeHtml(field.key)}">${escapeHtml(rawVal ?? '')}</textarea>
+        `;
+      } else if (field.type === 'integer') {
+        const valAttr = rawVal !== null && rawVal !== undefined && rawVal !== '' ? String(rawVal) : '';
+        inputHtml = `
+          <input type="number" min="1" step="1" class="field-control" data-field-key="${escapeHtml(field.key)}" value="${escapeHtml(valAttr)}" placeholder="Enter whole number (e.g. 1, 2, 3)" ${field.required ? 'required' : ''} />
+        `;
+      } else if (field.type === 'number') {
+        const valAttr = rawVal !== null && rawVal !== undefined && rawVal !== '' ? String(rawVal) : '';
+        inputHtml = `
+          <input type="number" step="any" class="field-control" data-field-key="${escapeHtml(field.key)}" value="${escapeHtml(valAttr)}" placeholder="Enter number${field.unit ? ` (${escapeHtml(field.unit)})` : ''}" />
+        `;
+      } else {
+        inputHtml = `
+          <input type="text" class="field-control" data-field-key="${escapeHtml(field.key)}" value="${escapeHtml(rawVal ?? '')}" ${field.required ? 'required' : ''} />
+        `;
+      }
+
+      const previewHtml =
+        field.type === 'number'
+          ? `<div class="formatted-preview" data-preview-for="${escapeHtml(field.key)}">${
+              toNum(rawVal) !== null ? `Formatted: ${formatNumber(rawVal)} ${escapeHtml(field.unit || '')}` : ''
+            }</div>`
+          : field.formulaText
+            ? `<div class="formatted-preview">Formula: ${escapeHtml(field.formulaText)}</div>`
+            : field.hint
+              ? `<div class="formatted-preview">${escapeHtml(field.hint)}</div>`
+              : '';
+
+      const extrasHtml =
+        field.type === 'computed'
+          ? ''
+          : `
+            <div class="field-extras">
+              <input type="text" class="comment-input" data-comment-key="${escapeHtml(field.key)}" value="${escapeHtml(commentText)}" placeholder="Optional comment / note..." />
+              <select class="flag-select" data-flag-key="${escapeHtml(field.key)}" title="Highlight status">
+                <option value="normal" ${flagVal === 'normal' ? 'selected' : ''}>Normal</option>
+                <option value="highlight" ${flagVal === 'highlight' ? 'selected' : ''}>Yellow Highlight</option>
+                <option value="issue" ${flagVal === 'issue' ? 'selected' : ''}>Red Flag / Issue</option>
+              </select>
+            </div>
+          `;
+
+      parts.push(`
+        <div class="${cardClasses.join(' ')}" data-card-key="${escapeHtml(field.key)}">
+          <div class="field-head">
+            <div class="field-label-wrap">
+              <span class="row-tag">Row ${field.row}</span>
+              <span class="field-label">${escapeHtml(field.label)}</span>
+              ${field.required ? '<span class="pill pill-warn">Required</span>' : ''}
+            </div>
+            <div class="field-label-wrap">
+              ${reqDisplay ? `<span class="req-badge">Req: ${escapeHtml(reqDisplay)}</span>` : ''}
+              <span data-status-for="${escapeHtml(field.key)}">${statusPill}</span>
+            </div>
+          </div>
+          <div class="field-input-row">
+            ${inputHtml}
+          </div>
+          ${previewHtml}
+          ${extrasHtml}
+        </div>
+      `);
+    }
+
+    els.formFieldsContainer.innerHTML = parts.join('');
+  }
+
+  function refreshLiveCalculations() {
+    const cfg = state.activeContract || DEFAULT_CONFIG;
+    const computed = computeDerivedFields(state.formData, cfg);
+    const sec = SECTIONS[state.activeSectionIndex];
+
+    for (const field of sec.fields) {
+      const val = field.type === 'computed' ? computed[field.key] : state.formData[field.key];
+      const status = evaluateFieldStatus(field, val, cfg);
+      const statusEl = els.formFieldsContainer.querySelector(`[data-status-for="${field.key}"]`);
+      if (statusEl) {
+        if (status === 'pass') statusEl.innerHTML = '<span class="pill pill-pass">Meets Req</span>';
+        else if (status === 'fail') statusEl.innerHTML = '<span class="pill pill-fail">Below Req</span>';
+        else if (status === 'warn') statusEl.innerHTML = '<span class="pill pill-warn">Check</span>';
+        else statusEl.innerHTML = '';
+      }
+
+      if (field.type === 'number') {
+        const prev = els.formFieldsContainer.querySelector(`[data-preview-for="${field.key}"]`);
+        if (prev) {
+          prev.textContent = toNum(val) !== null ? `Formatted: ${formatNumber(val)} ${field.unit || ''}` : '';
+        }
+      }
+
+      if (field.type === 'computed') {
+        const box = els.formFieldsContainer.querySelector(`[data-computed-key="${field.key}"]`);
+        if (box) {
+          let displayVal = '—';
+          if (val !== null && val !== undefined) {
+            if (field.isInteger) displayVal = String(val);
+            else if (field.isPercent) displayVal = `${formatNumber(val)}%`;
+            else displayVal = `${formatNumber(val)}${field.unit ? ` ${field.unit}` : ''}`;
+          }
+          box.textContent = displayVal;
+        }
+      }
+    }
+
+    renderSectionNav();
+  }
+
+  async function saveCurrentForm() {
+    if (!state.activeContractId) return;
+
+    const num = toNum(state.formData.contractorNumber);
+    if (num === null || !Number.isInteger(num) || num < 1) {
+      state.activeSectionIndex = 0;
+      renderForm();
+      pushRoute('form');
+      showToast('Please enter a valid Contractor Number (1, 2, 3...).', true);
+      const numInput = els.formFieldsContainer.querySelector('[data-field-key="contractorNumber"]');
+      if (numInput) numInput.focus();
+      return;
+    }
+
+    if (!state.formData.bidderName || !String(state.formData.bidderName).trim()) {
+      state.activeSectionIndex = 0;
+      renderForm();
+      pushRoute('form');
+      showToast('Please enter the Bidder / Contractor Name.', true);
+      const nameInput = els.formFieldsContainer.querySelector('[data-field-key="bidderName"]');
+      if (nameInput) nameInput.focus();
+      return;
+    }
+
+    try {
+      const baseUrl = `/api/contracts/${encodeURIComponent(state.activeContractId)}/contractors`;
+      if (state.editingId) {
+        await api(`${baseUrl}/${encodeURIComponent(state.editingId)}`, {
+          method: 'PUT',
+          body: JSON.stringify(state.formData)
+        });
+        showToast('Contractor updated successfully.');
+      } else {
+        await api(baseUrl, {
+          method: 'POST',
+          body: JSON.stringify(state.formData)
+        });
+        showToast(`Contractor No. ${num} saved successfully.`);
+      }
+      await loadContracts();
+      await loadContractWorkspace(state.activeContractId);
+      switchView('list');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  function openSummary(id, options = {}) {
+    const c = state.contractors.find((item) => item.id === id);
+    if (!c) return;
+    state.summaryId = id;
+    els.summaryTitle.textContent = `Contractor No. ${c.contractorNumber ?? '—'} — ${c.bidderName}`;
+
+    const cfg = state.activeContract || DEFAULT_CONFIG;
+    const sectionsHtml = SECTIONS.map((sec) => {
+      const rows = sec.fields
+        .map((f) => {
+          const val = c[f.key];
+          let display = '—';
+          if (val !== null && val !== undefined && val !== '') {
+            if (f.type === 'number' || (f.type === 'computed' && !f.isInteger)) {
+              display = f.isPercent ? `${formatNumber(val)}%` : formatNumber(val);
+            } else {
+              display = String(val);
+            }
+          }
+          const reqDisplay = getFieldRequirementDisplay(f, cfg);
+          const comment = c.comments && c.comments[f.key] ? `<div class="muted">Note: ${escapeHtml(c.comments[f.key])}</div>` : '';
+          const status = evaluateFieldStatus(f, val, cfg);
+          const badge =
+            status === 'pass'
+              ? '<span class="pill pill-pass">Pass</span>'
+              : status === 'fail'
+                ? '<span class="pill pill-fail">Fail</span>'
+                : status === 'warn'
+                  ? '<span class="pill pill-warn">Check</span>'
+                  : '';
+
+          return `
+            <tr>
+              <td>Row ${f.row}</td>
+              <td>${escapeHtml(f.label)}</td>
+              <td>${escapeHtml(reqDisplay || '—')}</td>
+              <td><strong>${escapeHtml(display)}</strong>${comment}</td>
+              <td>${badge}</td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      return `
+        <div class="summary-section-title">${escapeHtml(sec.title)}</div>
+        <div class="table-wrap">
+          <table class="summary-table">
+            <thead>
+              <tr>
+                <th style="width:70px;">L1 Row</th>
+                <th style="width:40%;">Criterion</th>
+                <th style="width:20%;">Requirement</th>
+                <th>Entered Value</th>
+                <th style="width:85px;">Status</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      `;
+    }).join('');
+
+    els.summarySheet.innerHTML = `
+      <div class="summary-header-box">
+        <h3>${escapeHtml(cfg.project || 'L1 Evaluation Summary')}</h3>
+        <div class="muted">${escapeHtml(cfg.roadTitle || '')}</div>
+        <div style="margin-top:6px;"><strong>Contract No:</strong> ${escapeHtml(cfg.contractNumber || '—')}</div>
+      </div>
+
+      <div class="summary-meta-grid">
+        <div><span class="muted">Contractor No.</span><br><strong>No. ${escapeHtml(c.contractorNumber ?? '—')}</strong></div>
+        <div><span class="muted">Contractor Name</span><br><strong>${escapeHtml(c.bidderName)}</strong></div>
+        <div><span class="muted">Qualification</span><br><strong>${escapeHtml(c.qualification || 'Pending')}</strong></div>
+        <div><span class="muted">Sub Total 1 (Rs)</span><br><strong>${formatNumber(c.subTotal1)}</strong></div>
+        <div><span class="muted">Rank</span><br><strong>${c.rank ? `#${c.rank}` : '—'}</strong></div>
+      </div>
+
+      ${sectionsHtml}
+    `;
+
+    switchView('summary', options);
+  }
+
+  function openSettings(contractId = null, options = {}) {
+    state.editingContractId = contractId || null;
+    const found = contractId ? state.contracts.find((c) => c.id === contractId) || state.activeContract : null;
+    const cfg = found || JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+    const reqs = cfg.requirements || {};
+
+    els.settingsPageTitle.textContent = contractId
+      ? `Contract Settings: ${cfg.contractNumber || ''}`
+      : 'Add New Contract Number';
+    els.settingsBackBtn.textContent = contractId && state.activeContractId === contractId
+      ? '← Back to Contractors List'
+      : '← Back to All Contracts';
+
+    let currentGroup = '';
+    const html = [];
+
+    for (const f of CONFIG_FIELDS) {
+      if (f.group !== currentGroup) {
+        currentGroup = f.group;
+        html.push(`<div class="group-divider">${escapeHtml(currentGroup)}</div>`);
+      }
+      const val = f.reqKey ? reqs[f.reqKey] : cfg[f.key];
+      const valStr = val !== null && val !== undefined ? String(val) : '';
+
+      let inputEl = '';
+      if (f.type === 'textarea') {
+        inputEl = `<textarea class="field-control" data-cfg-key="${escapeHtml(f.key)}" data-cfg-req="${f.reqKey ? '1' : '0'}">${escapeHtml(valStr)}</textarea>`;
+      } else if (f.type === 'number') {
+        inputEl = `<input type="number" step="any" class="field-control" data-cfg-key="${escapeHtml(f.key)}" data-cfg-req="${f.reqKey ? '1' : '0'}" value="${escapeHtml(valStr)}" />`;
+      } else {
+        inputEl = `<input type="text" class="field-control" data-cfg-key="${escapeHtml(f.key)}" data-cfg-req="${f.reqKey ? '1' : '0'}" value="${escapeHtml(valStr)}" ${f.required ? 'required' : ''} />`;
+      }
+
+      html.push(`
+        <div class="field-card">
+          <div class="field-head">
+            <div class="field-label-wrap">
+              <span class="field-label">${escapeHtml(f.label)}</span>
+              ${f.required ? '<span class="pill pill-warn">Required</span>' : ''}
+            </div>
+          </div>
+          <div class="field-input-row">${inputEl}</div>
+        </div>
+      `);
+    }
+
+    els.settingsFieldsContainer.innerHTML = html.join('');
+    switchView('settings', options);
+  }
+
+  async function saveSettings() {
+    const payload = {
+      contractNumber: '',
+      project: '',
+      roadTitle: '',
+      sheetTitle: 'RESPONSIVENESS CHECK (L1)',
+      requirements: {}
+    };
+
+    const inputs = els.settingsFieldsContainer.querySelectorAll('[data-cfg-key]');
+    inputs.forEach((el) => {
+      const key = el.dataset.cfgKey;
+      const isReq = el.dataset.cfgReq === '1';
+      if (isReq) {
+        payload.requirements[key] = el.value;
+      } else {
+        payload[key] = el.value;
+      }
+    });
+
+    if (!payload.contractNumber || !payload.contractNumber.trim()) {
+      showToast('Please enter a Contract Number.', true);
+      const numInput = els.settingsFieldsContainer.querySelector('[data-cfg-key="contractNumber"]');
+      if (numInput) numInput.focus();
+      return;
+    }
+
+    try {
+      let targetContractId = state.editingContractId;
+      if (state.editingContractId) {
+        const res = await api(`/api/contracts/${encodeURIComponent(state.editingContractId)}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload)
+        });
+        targetContractId = res.contract.id;
+        showToast('Contract settings updated.');
+      } else {
+        const res = await api('/api/contracts', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        targetContractId = res.contract.id;
+        showToast(`Contract "${res.contract.contractNumber}" created.`);
+      }
+      await loadContracts();
+      await openContractList(targetContractId);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  async function applyRouteFromHash() {
+    const raw = (window.location.hash || '').replace(/^#/, '');
+    if (!raw || raw === 'contracts') {
+      state.activeContractId = null;
+      state.activeContract = null;
+      switchView('contracts', { skipHistory: true });
+      return;
+    }
+
+    if (raw === 'contracts/new') {
+      state.activeContractId = null;
+      state.activeContract = null;
+      openSettings(null, { skipHistory: true });
+      return;
+    }
+
+    const contractMatch = raw.match(/^contract\/([^/]+)(?:\/(.*))?$/);
+    if (contractMatch) {
+      const contractId = decodeURIComponent(contractMatch[1]);
+      const rest = contractMatch[2] || 'list';
+
+      const exists = state.contracts.some((c) => c.id === contractId);
+      if (!exists) {
+        switchView('contracts', { replace: true });
+        return;
+      }
+
+      if (state.activeContractId !== contractId) {
+        await loadContractWorkspace(contractId);
+      }
+
+      if (rest === 'list') {
+        switchView('list', { skipHistory: true });
+        return;
+      }
+      if (rest === 'settings') {
+        openSettings(contractId, { skipHistory: true });
+        return;
+      }
+      if (rest.startsWith('summary/')) {
+        const id = decodeURIComponent(rest.slice('summary/'.length));
+        if (state.contractors.some((c) => c.id === id)) {
+          openSummary(id, { skipHistory: true });
+        } else {
+          switchView('list', { replace: true });
+        }
+        return;
+      }
+      const newMatch = rest.match(/^new(?:\/section\/(\d+))?$/);
+      if (newMatch) {
+        const idx = Math.max(0, Math.min(SECTIONS.length - 1, (Number(newMatch[1]) || 1) - 1));
+        if (state.currentRouteMode !== `new:${contractId}`) {
+          state.editingId = null;
+          const nextNum = getNextContractorNumber();
+          state.formData = createEmptyFormData(nextNum);
+          state.currentRouteMode = `new:${contractId}`;
+        }
+        state.activeSectionIndex = idx;
+        els.formPageTitle.textContent = `Add Contractor No. ${state.formData.contractorNumber || getNextContractorNumber()}`;
+        renderForm();
+        switchView('form', { skipHistory: true });
+        return;
+      }
+      const editMatch = rest.match(/^edit\/([^/]+)(?:\/section\/(\d+))?$/);
+      if (editMatch) {
+        const id = decodeURIComponent(editMatch[1]);
+        const idx = Math.max(0, Math.min(SECTIONS.length - 1, (Number(editMatch[2]) || 1) - 1));
+        const found = state.contractors.find((c) => c.id === id);
+        if (!found) {
+          switchView('list', { replace: true });
+          return;
+        }
+        if (state.currentRouteMode !== `edit:${contractId}:${id}`) {
+          state.editingId = id;
+          const copy = createEmptyFormData();
+          Object.assign(copy, found);
+          copy.comments = Object.assign({}, found.comments || {});
+          copy.flags = Object.assign({}, found.flags || {});
+          state.formData = copy;
+          state.currentRouteMode = `edit:${contractId}:${id}`;
+        }
+        state.activeSectionIndex = idx;
+        els.formPageTitle.textContent = `Edit Contractor No. ${found.contractorNumber ?? ''}: ${found.bidderName}`;
+        renderForm();
+        switchView('form', { skipHistory: true });
+        return;
+      }
+
+      switchView('list', { replace: true });
+      return;
+    }
+
+    switchView('contracts', { replace: true });
+  }
+
+  async function init() {
+    const health = await fetch('/api/health').then((r) => r.json());
+    updateStoragePill(health.storage);
+
+    if (health.authRequired && !state.token) {
+      showLogin();
+      return;
+    }
+
+    try {
+      showApp();
+      await loadContracts();
+      if (!window.location.hash) {
+        pushRoute('contracts', true);
+      }
+      await applyRouteFromHash();
+    } catch (err) {
+      if (err.message !== 'Authentication required') {
+        showToast(err.message, true);
+      }
+    }
+  }
+
+  // Event Listeners
+  els.loginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    els.loginError.classList.add('hidden');
+    try {
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: els.loginPassword.value })
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Login failed');
+      state.token = json.token;
+      localStorage.setItem('l1_portal_token', state.token);
+      els.loginPassword.value = '';
+      showApp();
+      await loadContracts();
+      if (!window.location.hash) {
+        pushRoute('contracts', true);
+      }
+      await applyRouteFromHash();
+    } catch (err) {
+      els.loginError.textContent = err.message;
+      els.loginError.classList.remove('hidden');
+    }
+  });
+
+  els.sidebarOpenBtn.addEventListener('click', openSidebar);
+  els.sidebarCloseBtn.addEventListener('click', closeSidebar);
+  els.sidebarBackdrop.addEventListener('click', closeSidebar);
+
+  els.sideContractsList.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-side-contract-id]');
+    if (!btn) return;
+    await openContractList(btn.dataset.sideContractId);
+  });
+
+  els.navContractsBtn.addEventListener('click', () => {
+    state.activeContractId = null;
+    state.activeContract = null;
+    switchView('contracts');
+  });
+
+  els.navListBtn.addEventListener('click', () => switchView('list'));
+  els.backToListBtn.addEventListener('click', () => switchView('list'));
+  els.summaryBackBtn.addEventListener('click', () => switchView('list'));
+
+  els.settingsBackBtn.addEventListener('click', () => {
+    if (state.editingContractId && state.activeContractId === state.editingContractId) {
+      switchView('list');
+    } else {
+      switchView('contracts');
+    }
+  });
+  els.settingsCancelBtn.addEventListener('click', () => {
+    if (state.editingContractId && state.activeContractId === state.editingContractId) {
+      switchView('list');
+    } else {
+      switchView('contracts');
+    }
+  });
+
+  els.navAddContractBtn.addEventListener('click', () => openSettings(null));
+  els.contractsNewBtn.addEventListener('click', () => openSettings(null));
+  els.navSettingsBtn.addEventListener('click', () => openSettings(state.activeContractId));
+  els.openSettingsInlineBtn.addEventListener('click', () => openSettings(state.activeContractId));
+
+  els.navAddBtn.addEventListener('click', openNewForm);
+  els.listAddContractorBtn.addEventListener('click', openNewForm);
+
+  els.contractSearchInput.addEventListener('input', renderContractsGrid);
+  els.searchInput.addEventListener('input', renderContractorsList);
+
+  els.contractsGrid.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-contract-action]');
+    if (!btn) return;
+    const action = btn.dataset.contractAction;
+    const contractId = btn.dataset.contractId;
+
+    if (action === 'open') {
+      await openContractList(contractId);
+    } else if (action === 'settings') {
+      state.activeContractId = contractId;
+      state.activeContract = state.contracts.find((c) => c.id === contractId) || null;
+      openSettings(contractId);
+    } else if (action === 'delete') {
+      const target = state.contracts.find((c) => c.id === contractId);
+      const label = target ? target.contractNumber : 'this contract';
+      if (!window.confirm(`Delete Contract "${label}" and all its entered contractors? This cannot be undone.`)) return;
+      try {
+        await api(`/api/contracts/${encodeURIComponent(contractId)}`, { method: 'DELETE' });
+        await loadContracts();
+        showToast('Contract deleted.');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+  });
+
+  els.contractorsTbody.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    const id = btn.dataset.id;
+
+    if (action === 'edit') openEditForm(id);
+    else if (action === 'summary') openSummary(id);
+    else if (action === 'delete') {
+      const target = state.contractors.find((c) => c.id === id);
+      const name = target ? `No. ${target.contractorNumber} (${target.bidderName})` : 'this contractor';
+      if (!window.confirm(`Delete ${name}? This cannot be undone.`)) return;
+      try {
+        await api(`/api/contracts/${encodeURIComponent(state.activeContractId)}/contractors/${encodeURIComponent(id)}`, {
+          method: 'DELETE'
+        });
+        await loadContracts();
+        await loadContractWorkspace(state.activeContractId);
+        showToast('Contractor deleted.');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+  });
+
+  els.sectionNav.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-section-idx]');
+    if (!btn) return;
+    const nextIdx = Number(btn.dataset.sectionIdx);
+    if (nextIdx === state.activeSectionIndex) return;
+    state.activeSectionIndex = nextIdx;
+    renderForm();
+    pushRoute('form');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  els.prevSectionBtn.addEventListener('click', () => {
+    if (state.activeSectionIndex > 0) {
+      state.activeSectionIndex -= 1;
+      renderForm();
+      pushRoute('form');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
+
+  els.nextSectionBtn.addEventListener('click', () => {
+    if (state.activeSectionIndex < SECTIONS.length - 1) {
+      state.activeSectionIndex += 1;
+      renderForm();
+      pushRoute('form');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
+
+  window.addEventListener('popstate', () => {
+    applyRouteFromHash().catch((err) => showToast(err.message, true));
+  });
+
+  els.formFieldsContainer.addEventListener('input', (e) => {
+    const fieldKey = e.target.dataset.fieldKey;
+    const commentKey = e.target.dataset.commentKey;
+    if (fieldKey) {
+      state.formData[fieldKey] = e.target.value;
+      refreshLiveCalculations();
+    } else if (commentKey) {
+      state.formData.comments = state.formData.comments || {};
+      state.formData.comments[commentKey] = e.target.value;
+    }
+  });
+
+  els.formFieldsContainer.addEventListener('change', (e) => {
+    const fieldKey = e.target.dataset.fieldKey;
+    const flagKey = e.target.dataset.flagKey;
+    if (fieldKey) {
+      state.formData[fieldKey] = e.target.value;
+      refreshLiveCalculations();
+    } else if (flagKey) {
+      state.formData.flags = state.formData.flags || {};
+      state.formData.flags[flagKey] = e.target.value;
+      const card = els.formFieldsContainer.querySelector(`[data-card-key="${flagKey}"]`);
+      if (card) {
+        card.classList.remove('flag-highlight', 'flag-issue');
+        if (e.target.value === 'highlight') card.classList.add('flag-highlight');
+        if (e.target.value === 'issue') card.classList.add('flag-issue');
+      }
+    }
+  });
+
+  els.saveTopBtn.addEventListener('click', saveCurrentForm);
+  els.contractorForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveCurrentForm();
+  });
+
+  els.settingsSaveTopBtn.addEventListener('click', saveSettings);
+  els.settingsForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveSettings();
+  });
+
+  els.summaryEditBtn.addEventListener('click', () => {
+    if (state.summaryId) openEditForm(state.summaryId);
+  });
+  els.summaryPrintBtn.addEventListener('click', () => window.print());
+
+  init();
+})();

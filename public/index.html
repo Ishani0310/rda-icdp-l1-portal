@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Optional Staff Login Screen (only shown if APP_PASSWORD is set) -->
+  <div id="login-screen" class="login-screen hidden">
+    <div class="login-card">
+      <div class="badge-gov">L1 EVALUATION PORTAL</div>
+      <h1>Staff Access Required</h1>
+      <p>Enter the staff password to view and enter L1 contractor evaluation forms.</p>
+      <form id="login-form">
+        <label for="login-password">Staff Password</label>
+        <input id="login-password" type="password" required placeholder="Enter password" autocomplete="current-password" />
+        <div id="login-error" class="error-text hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Mobile / Tablet Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden no-print"></div>
+
+    <!-- Left Side Navigation Bar -->
+    <aside id="left-sidebar" class="left-sidebar no-print" aria-label="Primary Navigation">
+      <div class="sidebar-brand">
+        <div class="sidebar-brand-top">
+          <span class="badge-gov" id="header-sheet-badge">L1 PORTAL</span>
+          <button id="sidebar-close-btn" class="sidebar-close-btn" type="button" aria-label="Close navigation">✕</button>
+        </div>
+        <div class="sidebar-title">Responsiveness Check</div>
+        <span class="storage-pill" id="storage-status-pill" title="Database connection status">Connecting...</span>
+      </div>
+
+      <div class="sidebar-body">
+        <div class="side-nav-group">
+          <div class="side-nav-label">Workspace</div>
+          <button id="nav-contracts-btn" type="button" class="side-nav-item">
+            <span class="side-nav-icon">📁</span>
+            <span>All Contracts</span>
+          </button>
+          <button id="nav-add-contract-btn" type="button" class="side-nav-item">
+            <span class="side-nav-icon">＋</span>
+            <span>Add New Contract</span>
+          </button>
+        </div>
+
+        <div id="side-active-contract-group" class="side-nav-group hidden">
+          <div class="side-nav-label">
+            Active Contract
+            <span class="side-contract-tag" id="side-active-contract-tag"></span>
+          </div>
+          <button id="nav-list-btn" type="button" class="side-nav-item">
+            <span class="side-nav-icon">📋</span>
+            <span>Contractors List</span>
+          </button>
+          <button id="nav-add-btn" type="button" class="side-nav-item">
+            <span class="side-nav-icon">＋</span>
+            <span>Add Contractor</span>
+          </button>
+          <button id="nav-settings-btn" type="button" class="side-nav-item">
+            <span class="side-nav-icon">⚙</span>
+            <span>Contract Settings</span>
+          </button>
+        </div>
+
+        <div id="side-quick-contracts-group" class="side-nav-group hidden">
+          <div class="side-nav-label">Contract Numbers</div>
+          <div id="side-contracts-list" class="side-contracts-list"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Main Workspace -->
+    <div class="app-main-area">
+      <!-- Top Dynamic Project Header -->
+      <header class="site-header no-print">
+        <div class="header-inner">
+          <div class="header-top-row">
+            <div class="brand-group">
+              <button id="sidebar-open-btn" class="menu-toggle-btn" type="button" aria-label="Open navigation">☰ Menu</button>
+              <span class="contract-pill" id="header-contract-no">All Contracts</span>
+            </div>
+          </div>
+          <h1 class="project-title" id="header-project-title">L1 Responsiveness Check Portal</h1>
+          <p class="road-subtitle" id="header-road-title">
+            Select a Contract Number below or create a new Contract Number to enter contractors separately.
+          </p>
+        </div>
+      </header>
+
+      <main class="main-container">
+      <!-- Toast Notification -->
+      <div id="toast" class="toast hidden" role="status"></div>
+
+      <!-- VIEW 0: CONTRACTS DIRECTORY -->
+      <section id="view-contracts" class="view-section">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Contract Numbers</h2>
+              <p class="muted">Each Contract Number stores its own L1 requirements and contractor list separately.</p>
+            </div>
+            <div class="toolbar">
+              <input id="contract-search-input" type="search" class="search-input" placeholder="Search contract no. or project..." />
+              <button id="contracts-new-btn" class="btn btn-primary">+ Add New Contract</button>
+            </div>
+          </div>
+
+          <div id="contracts-empty" class="empty-state hidden">
+            <h3>No Contract Numbers added yet</h3>
+            <p>Click <strong>+ Add New Contract</strong> to enter a Contract Number and start adding contractors.</p>
+          </div>
+
+          <div id="contracts-grid" class="contracts-grid"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 1: CONTRACTORS LIST / DASHBOARD (FOR SELECTED CONTRACT) -->
+      <section id="view-list" class="view-section hidden">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-label">Contractors in This Contract</span>
+            <strong class="stat-value" id="stat-total">0</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Responsive</span>
+            <strong class="stat-value text-success" id="stat-responsive">0</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Engineer's Estimate (Sub Total 1)</span>
+            <strong class="stat-value" id="stat-estimate">Not Set</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Lowest Evaluated Bid (Sub Total 1)</span>
+            <strong class="stat-value" id="stat-lowest">—</strong>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Contractors by Contractor Number</h2>
+              <p class="muted">Enter each contractor under its own Contractor Number (1, 2, 3...) for this Contract Number.</p>
+            </div>
+            <div class="toolbar">
+              <input id="search-input" type="search" class="search-input" placeholder="Search contractor no., name, CIDA..." />
+              <button id="open-settings-inline-btn" class="btn btn-secondary">Contract Settings</button>
+              <button id="list-add-contractor-btn" class="btn btn-primary">+ Add Contractor</button>
+            </div>
+          </div>
+
+          <div id="contractors-empty" class="empty-state hidden">
+            <h3>No contractors entered for this Contract Number yet</h3>
+            <p>Click <strong>+ Add Contractor</strong> to enter Contractor #1.</p>
+          </div>
+
+          <div class="table-wrap" id="contractors-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Contractor No.</th>
+                  <th>Contractor Name</th>
+                  <th>Rank</th>
+                  <th>CIDA / Grade</th>
+                  <th>Liquid Asset (Mn)</th>
+                  <th>Sub Total 1 (Rs)</th>
+                  <th>% Change</th>
+                  <th>Qualification</th>
+                  <th class="text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="contractors-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: 7-SECTION DATA ENTRY FORM -->
+      <section id="view-form" class="view-section hidden">
+        <div class="form-topbar">
+          <div>
+            <button id="back-to-list-btn" class="btn btn-link">← Back to Contractors List</button>
+            <h2 id="form-page-title">Add New Contractor</h2>
+            <p class="muted" id="form-page-subtitle">Fill out the L1 Responsiveness Check sections below. Auto-calculated fields update automatically.</p>
+          </div>
+          <div class="form-top-actions">
+            <button id="save-top-btn" class="btn btn-primary">Save Contractor</button>
+          </div>
+        </div>
+
+        <div class="form-layout">
+          <aside class="section-sidebar">
+            <div class="sidebar-card">
+              <div class="sidebar-heading">Form Sections</div>
+              <nav id="section-nav" class="section-nav"></nav>
+            </div>
+          </aside>
+
+          <div class="form-content">
+            <form id="contractor-form" novalidate>
+              <div id="active-section-header" class="section-banner"></div>
+              <div id="form-fields-container" class="fields-stack"></div>
+
+              <div class="form-footer-bar">
+                <button type="button" id="prev-section-btn" class="btn btn-secondary">← Previous Section</button>
+                <div class="footer-right-btns">
+                  <button type="button" id="next-section-btn" class="btn btn-secondary">Next Section →</button>
+                  <button type="submit" id="save-bottom-btn" class="btn btn-primary">Save Contractor</button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: CLEAN PRINTABLE SUMMARY REPORT -->
+      <section id="view-summary" class="view-section hidden">
+        <div class="form-topbar no-print">
+          <div>
+            <button id="summary-back-btn" class="btn btn-link">← Back to Contractors List</button>
+            <h2 id="summary-title">Contractor L1 Evaluation Summary</h2>
+          </div>
+          <div class="form-top-actions">
+            <button id="summary-edit-btn" class="btn btn-secondary">Edit Form</button>
+            <button id="summary-print-btn" class="btn btn-primary">Print / Save PDF</button>
+          </div>
+        </div>
+
+        <div id="summary-sheet" class="summary-sheet"></div>
+      </section>
+
+      <!-- VIEW 4: CREATE / EDIT CONTRACT & L1 REQUIREMENTS SETTINGS -->
+      <section id="view-settings" class="view-section hidden">
+        <div class="form-topbar">
+          <div>
+            <button id="settings-back-btn" class="btn btn-link">← Back</button>
+            <h2 id="settings-page-title">Contract & L1 Requirement Settings</h2>
+            <p class="muted">Configure this Contract Number's project details, requirement minimums, and Engineer's Estimate values.</p>
+          </div>
+          <div class="form-top-actions">
+            <button id="settings-save-top-btn" class="btn btn-primary">Save Contract</button>
+          </div>
+        </div>
+
+        <form id="settings-form" class="fields-stack" novalidate>
+          <div id="settings-fields-container" class="fields-stack"></div>
+          <div class="form-footer-bar">
+            <button type="button" id="settings-cancel-btn" class="btn btn-secondary">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Contract</button>
+          </div>
+        </form>
+      </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="/l1-schema.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

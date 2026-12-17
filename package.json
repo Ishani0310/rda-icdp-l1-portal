@@ -1,0 +1,20 @@
+{
+  "name": "rda-icdp-l1-portal",
+  "version": "1.0.0",
+  "description": "RDA ICDP Responsiveness Check (L1) Contractor Evaluation Form Web Application",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "check": "node test/syntax-check.js",
+    "test": "node --test test/api.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mongoose": "^8.10.1"
+  }
+}

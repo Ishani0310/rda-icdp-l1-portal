@@ -1,0 +1,18 @@
+const { execFileSync } = require('child_process');
+const path = require('path');
+
+const files = [
+  'server.js',
+  'lib/storage.js',
+  'models/ContractConfig.js',
+  'models/Contractor.js',
+  'public/l1-schema.js',
+  'public/app.js'
+];
+
+for (const rel of files) {
+  const fullPath = path.join(__dirname, '..', rel);
+  execFileSync(process.execPath, ['--check', fullPath], { stdio: 'inherit' });
+}
+
+console.log(`Syntax check passed for ${files.length} files.`);
