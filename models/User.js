@@ -13,7 +13,9 @@ const userSchema = new mongoose.Schema(
       canRead: { type: Boolean, default: true },
       canCreate: { type: Boolean, default: true },
       canEdit: { type: Boolean, default: true },
-      canDelete: { type: Boolean, default: false }
+      canDelete: { type: Boolean, default: false },
+      canMessageAdmin: { type: Boolean, default: true },
+      canMessageStaff: { type: Boolean, default: true }
     }
   },
   { timestamps: true }

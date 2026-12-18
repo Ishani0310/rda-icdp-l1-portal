@@ -147,6 +147,10 @@
     chatPartnerAvatar: document.getElementById('chat-partner-avatar'),
     chatPartnerName: document.getElementById('chat-partner-name'),
     chatPartnerSub: document.getElementById('chat-partner-sub'),
+    chatPermControls: document.getElementById('chat-perm-controls'),
+    chatToggleMsgAdmin: document.getElementById('chat-toggle-msg-admin'),
+    chatToggleMsgStaff: document.getElementById('chat-toggle-msg-staff'),
+    chatOpenAllPermsBtn: document.getElementById('chat-open-all-perms-btn'),
     chatThreadBody: document.getElementById('chat-thread-body'),
     chatEmpty: document.getElementById('chat-empty'),
     chatQuickChips: document.getElementById('chat-quick-chips'),
@@ -215,6 +219,8 @@
     permCreate: document.getElementById('perm-create'),
     permEdit: document.getElementById('perm-edit'),
     permDelete: document.getElementById('perm-delete'),
+    permMsgAdmin: document.getElementById('perm-msg-admin'),
+    permMsgStaff: document.getElementById('perm-msg-staff'),
 
     contractSearchInput: document.getElementById('contract-search-input'),
     contractsNewBtn: document.getElementById('contracts-new-btn'),
@@ -445,6 +451,10 @@
     });
     [els.navSettingsBtn, els.openSettingsInlineBtn, els.summaryEditBtn].forEach((el) => {
       if (el) el.classList.toggle('hidden', !canEdit);
+    });
+    const canAnyChat = hasPermission('canMessageAdmin') || hasPermission('canMessageStaff');
+    [els.navMessagesBtn, els.dashMsgBtn].forEach((el) => {
+      if (el) el.classList.toggle('hidden', !canAnyChat);
     });
   }
 
@@ -1545,7 +1555,14 @@
       return '<div class="perm-badges"><span class="perm-badge-item perm-readonly">Read Only</span></div>';
     }
     if (items.length === 0) {
-      return '<div class="perm-badges"><span class="perm-badge-item perm-none">No Access</span></div>';
+      return '<div class="perm-badges"><span class="perm-badge-item perm-none">No Data Access</span></div>';
+    }
+    if (p.canMessageAdmin === false && p.canMessageStaff === false) {
+      items.push('<span class="perm-badge-item perm-delete">Chat Blocked</span>');
+    } else if (p.canMessageStaff === false) {
+      items.push('<span class="perm-badge-item perm-none">No Staff Chat</span>');
+    } else if (p.canMessageAdmin === false) {
+      items.push('<span class="perm-badge-item perm-none">No Admin Chat</span>');
     }
     return `<div class="perm-badges">${items.join('')}</div>`;
   }
@@ -1560,6 +1577,8 @@
     els.permCreate.checked = p.canCreate !== undefined ? Boolean(p.canCreate) : true;
     els.permEdit.checked = p.canEdit !== undefined ? Boolean(p.canEdit) : true;
     els.permDelete.checked = Boolean(p.canDelete);
+    els.permMsgAdmin.checked = p.canMessageAdmin !== false;
+    els.permMsgStaff.checked = p.canMessageStaff !== false;
     els.permSaveBtn.textContent = target.status === 'pending' ? 'Save & Approve' : 'Save Permissions';
     els.permModal.classList.remove('hidden');
   }
@@ -1968,6 +1987,7 @@
             renderContractsGrid();
             renderContractorsList();
             if (!els.viewDashboard.classList.contains('hidden')) renderDashboard();
+            if (!els.viewMessages.classList.contains('hidden')) openMessagesView(null, { skipHistory: true });
           }
         }
       } catch {
@@ -2120,9 +2140,15 @@
         const preview = t.lastMessage
           ? `${t.lastSenderId === myId ? 'You: ' : ''}${t.lastMessage}`
           : t.subtitle || 'Start a conversation';
-        const roleTag = t.role === 'admin'
+        const tp = t.permissions || {};
+        let roleTag = t.role === 'admin'
           ? '<span class="msg-role-tag msg-role-admin">Admin</span>'
           : '<span class="msg-role-tag msg-role-staff">Staff</span>';
+        if (t.role === 'staff' && tp.canMessageAdmin === false && tp.canMessageStaff === false) {
+          roleTag = '<span class="msg-role-tag perm-delete">Blocked</span>';
+        } else if (t.role === 'staff' && tp.canMessageStaff === false) {
+          roleTag = '<span class="msg-role-tag perm-none">No Peer</span>';
+        }
         return `
           <button type="button" class="msg-thread-btn ${active ? 'active' : ''}" data-thread-staff-id="${escapeHtml(pid)}">
             <span class="msg-thread-avatar">${avatarHtml}</span>
@@ -2163,12 +2189,17 @@
   }
 
   function renderChatThreadHeader() {
+    const isAdmin = Boolean(state.user && state.user.role === 'admin');
     const thread = (state.messageThreads || []).find((t) => (t.partnerId || t.staffId) === state.activeMessageStaffId);
     if (!thread) {
-      els.chatPartnerAvatar.textContent = '💬';
-      els.chatPartnerName.textContent = 'Select a Team Member';
-      els.chatPartnerSub.textContent = 'Choose Admin or a Staff colleague on the left to chat.';
+      const noChatAllowed = !hasPermission('canMessageAdmin') && !hasPermission('canMessageStaff');
+      els.chatPartnerAvatar.textContent = noChatAllowed ? '🚫' : '💬';
+      els.chatPartnerName.textContent = noChatAllowed ? 'Messaging Restricted' : 'Select a Team Member';
+      els.chatPartnerSub.textContent = noChatAllowed
+        ? 'Your chat permissions have been disabled by the Admin.'
+        : 'Choose Admin or a Staff colleague on the left to chat.';
       els.chatForm.classList.add('hidden');
+      if (els.chatPermControls) els.chatPermControls.classList.add('hidden');
       renderQuickChips();
       return;
     }
@@ -2182,6 +2213,16 @@
     els.chatPartnerSub.textContent = thread.subtitle || (thread.role === 'admin' ? 'Portal Admin' : 'Staff Member');
     els.chatInput.placeholder = `Message ${thread.title}...`;
     els.chatForm.classList.remove('hidden');
+
+    if (els.chatPermControls) {
+      const showPerms = isAdmin && thread.role !== 'admin';
+      els.chatPermControls.classList.toggle('hidden', !showPerms);
+      if (showPerms) {
+        const tp = thread.permissions || {};
+        els.chatToggleMsgAdmin.checked = tp.canMessageAdmin !== false;
+        els.chatToggleMsgStaff.checked = tp.canMessageStaff !== false;
+      }
+    }
     renderQuickChips();
   }
 
@@ -2738,6 +2779,46 @@
     renderMessageThreads();
     await loadActiveThreadMessages();
   });
+  async function saveInlineChatPermissions() {
+    const thread = (state.messageThreads || []).find((t) => (t.partnerId || t.staffId) === state.activeMessageStaffId);
+    if (!thread || thread.role === 'admin') return;
+    const id = thread.partnerId || thread.staffId;
+    const existingUser = (state.adminUsers || []).find((u) => u.id === id);
+    const basePerms = (existingUser && existingUser.permissions) || thread.permissions || {};
+    const permissions = {
+      canRead: basePerms.canRead !== undefined ? Boolean(basePerms.canRead) : true,
+      canCreate: basePerms.canCreate !== undefined ? Boolean(basePerms.canCreate) : true,
+      canEdit: basePerms.canEdit !== undefined ? Boolean(basePerms.canEdit) : true,
+      canDelete: Boolean(basePerms.canDelete),
+      canMessageAdmin: els.chatToggleMsgAdmin.checked,
+      canMessageStaff: els.chatToggleMsgStaff.checked
+    };
+    try {
+      const res = await api(`/api/admin/users/${encodeURIComponent(id)}/permissions`, {
+        method: 'PUT',
+        body: JSON.stringify({ permissions })
+      });
+      thread.permissions = res.user.permissions;
+      renderMessageThreads();
+      renderChatThreadHeader();
+      loadAdminUsers(false);
+      showToast(`Chat permissions updated for ${thread.title}.`);
+    } catch (err) {
+      renderChatThreadHeader();
+      showToast(err.message, true);
+    }
+  }
+
+  els.chatToggleMsgAdmin.addEventListener('change', saveInlineChatPermissions);
+  els.chatToggleMsgStaff.addEventListener('change', saveInlineChatPermissions);
+  els.chatOpenAllPermsBtn.addEventListener('click', async () => {
+    if (!state.activeMessageStaffId) return;
+    if (!state.adminUsers || state.adminUsers.length === 0) {
+      await loadAdminUsers(false);
+    }
+    openPermissionsModal(state.activeMessageStaffId);
+  });
+
   els.chatQuickChips.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-quick-msg]');
     if (!btn) return;
@@ -2890,7 +2971,9 @@
       canRead: els.permRead.checked,
       canCreate: els.permCreate.checked,
       canEdit: els.permEdit.checked,
-      canDelete: els.permDelete.checked
+      canDelete: els.permDelete.checked,
+      canMessageAdmin: els.permMsgAdmin.checked,
+      canMessageStaff: els.permMsgStaff.checked
     };
     try {
       if (target && target.status === 'pending') {
@@ -2908,6 +2991,10 @@
       }
       closePermissionsModal();
       await loadAdminUsers();
+      if (!els.viewMessages.classList.contains('hidden')) {
+        await loadMessageSummary(true);
+        renderChatThreadHeader();
+      }
     } catch (err) {
       showToast(err.message, true);
     }

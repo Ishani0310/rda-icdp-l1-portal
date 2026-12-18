@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=16" />
+  <link rel="stylesheet" href="/styles.css?v=18" />
 </head>
 
 <body>
@@ -728,13 +728,26 @@
 
             <div class="messages-chat-pane">
               <div class="chat-header">
-                <div class="chat-partner-avatar-wrap">
-                  <div id="chat-partner-avatar" class="chat-partner-avatar">AD</div>
-                  <span class="chat-online-dot" title="Active"></span>
+                <div class="chat-header-partner">
+                  <div class="chat-partner-avatar-wrap">
+                    <div id="chat-partner-avatar" class="chat-partner-avatar">AD</div>
+                    <span class="chat-online-dot" title="Active"></span>
+                  </div>
+                  <div class="chat-partner-meta">
+                    <div id="chat-partner-name" class="chat-partner-name">Portal Administrator</div>
+                    <div id="chat-partner-sub" class="chat-partner-sub">Direct support &amp; access requests</div>
+                  </div>
                 </div>
-                <div class="chat-partner-meta">
-                  <div id="chat-partner-name" class="chat-partner-name">Portal Administrator</div>
-                  <div id="chat-partner-sub" class="chat-partner-sub">Direct support &amp; access requests</div>
+                <div id="chat-perm-controls" class="chat-perm-controls hidden">
+                  <label class="chat-perm-pill" title="Allow this staff member to message Admin">
+                    <input id="chat-toggle-msg-admin" type="checkbox" />
+                    <span>💬 Msg Admin</span>
+                  </label>
+                  <label class="chat-perm-pill" title="Allow this staff member to message other Staff">
+                    <input id="chat-toggle-msg-staff" type="checkbox" />
+                    <span>👥 Msg Staff</span>
+                  </label>
+                  <button id="chat-open-all-perms-btn" type="button" class="btn btn-sm btn-secondary" title="Open full permissions">⚙ All</button>
                 </div>
               </div>
 
@@ -835,6 +848,24 @@
           </label>
         </div>
 
+        <div class="perm-presets-label">Messaging Access Controls</div>
+        <div class="perm-check-list">
+          <label class="perm-check-row">
+            <input id="perm-msg-admin" type="checkbox" />
+            <div>
+              <strong>💬 Message Admin</strong>
+              <span>Allow sending direct messages to the Portal Admin.</span>
+            </div>
+          </label>
+          <label class="perm-check-row">
+            <input id="perm-msg-staff" type="checkbox" />
+            <div>
+              <strong>👥 Message Other Staff</strong>
+              <span>Allow chatting with other Staff members (uncheck to block peer staff chat).</span>
+            </div>
+          </label>
+        </div>
+
         <div class="confirm-modal-actions">
           <button id="perm-cancel-btn" type="button" class="btn btn-secondary">Cancel</button>
           <button id="perm-save-btn" type="button" class="btn btn-primary">Save Permissions</button>
@@ -857,7 +888,7 @@
   </div>
 
   <script src="/l1-schema.js?v=3"></script>
-  <script src="/app.js?v=16"></script>
+  <script src="/app.js?v=18"></script>
 </body>
 
 </html>

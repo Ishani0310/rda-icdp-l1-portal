@@ -245,7 +245,7 @@ app.post('/api/auth/login', async (req, res, next) => {
         designation: 'System Admin',
         role: 'admin',
         status: 'approved',
-        permissions: { canRead: true, canCreate: true, canEdit: true, canDelete: true },
+        permissions: { canRead: true, canCreate: true, canEdit: true, canDelete: true, canMessageAdmin: true, canMessageStaff: true },
         source: 'env'
       };
       const token = createSession(envUser);
@@ -292,7 +292,7 @@ app.post('/api/login', (req, res) => {
     designation: 'Staff',
     role: 'staff',
     status: 'approved',
-    permissions: { canRead: true, canCreate: true, canEdit: true, canDelete: true },
+    permissions: { canRead: true, canCreate: true, canEdit: true, canDelete: true, canMessageAdmin: true, canMessageStaff: true },
     source: 'env'
   };
   const token = createSession(user);

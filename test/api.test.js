@@ -664,6 +664,57 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
     }).then((r) => r.json());
     assert.equal(staffReadThread.messages.length, 2);
 
+    // 5d. Admin controls who Staff can message (block peer staff chat while allowing Admin, then block Admin chat)
+    await fetch(`${base}/api/admin/users/${staffId}/permissions`, {
+      method: 'PUT',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        permissions: {
+          canRead: true,
+          canCreate: true,
+          canEdit: true,
+          canDelete: true,
+          canMessageAdmin: true,
+          canMessageStaff: false
+        }
+      })
+    });
+    const threadsNoPeer = await fetch(`${base}/api/messages/threads`, { headers: staffHeaders }).then((r) => r.json());
+    assert.equal(threadsNoPeer.threads.some((t) => t.partnerId === staff2Id), false);
+    const blockedPeerSend = await fetch(`${base}/api/messages/thread/${staff2Id}`, {
+      method: 'POST',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Trying to message peer while blocked' })
+    });
+    assert.equal(blockedPeerSend.status, 403);
+    const stillCanMsgAdmin = await fetch(`${base}/api/messages/thread/${staffId}`, {
+      method: 'POST',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Can still reach Admin!' })
+    });
+    assert.equal(stillCanMsgAdmin.status, 201);
+
+    await fetch(`${base}/api/admin/users/${staffId}/permissions`, {
+      method: 'PUT',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        permissions: {
+          canRead: true,
+          canCreate: true,
+          canEdit: true,
+          canDelete: true,
+          canMessageAdmin: false,
+          canMessageStaff: false
+        }
+      })
+    });
+    const blockedAdminSend = await fetch(`${base}/api/messages/thread/${staffId}`, {
+      method: 'POST',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Blocked from Admin too' })
+    });
+    assert.equal(blockedAdminSend.status, 403);
+
     // Clean up extra test staff user
     await fetch(`${base}/api/admin/users/${staff2Id}`, { method: 'DELETE', headers: adminHeaders });
 
