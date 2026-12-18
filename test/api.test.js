@@ -160,25 +160,50 @@ test('Full Contract & Contractor CRUD, validation, comments/flags, cascading del
   const base = `http://127.0.0.1:${port}`;
 
   try {
-    // Health & Schema
+    // Health & Initial Admin Setup
     const health = await fetch(`${base}/api/health`).then((r) => r.json());
     assert.equal(health.ok, true);
-    const schema = await fetch(`${base}/api/schema`).then((r) => r.json());
+    assert.equal(health.authRequired, true);
+    assert.equal(health.setupRequired, true);
+    assert.equal((await fetch(`${base}/api/contracts`)).status, 401);
+
+    const setupRes = await fetch(`${base}/api/auth/setup-admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Portal Admin',
+        email: 'admin@rda.local',
+        designation: 'Project Engineer',
+        password: 'admin-password-123'
+      })
+    }).then((r) => r.json());
+    assert.equal(setupRes.ok, true);
+    assert.ok(setupRes.token);
+
+    const authHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${setupRes.token}`
+    };
+    const apiFetch = (url, opts = {}) =>
+      fetch(url, {
+        ...opts,
+        headers: { ...authHeaders, ...(opts.headers || {}) }
+      });
+
+    const schema = await apiFetch(`${base}/api/schema`).then((r) => r.json());
     assert.equal(schema.sections.length, 7);
     assert.equal(schema.sections[0].fields[0].key, 'cidaRegNo');
     assert.equal(schema.sections[1].fields[0].label, 'Bid Security Bank');
 
     // Contract validation & creation
-    const missingNum = await fetch(`${base}/api/contracts`, {
+    const missingNum = await apiFetch(`${base}/api/contracts`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ project: 'No Contract No' })
     });
     assert.equal(missingNum.status, 400);
 
-    const c1Res = await fetch(`${base}/api/contracts`, {
+    const c1Res = await apiFetch(`${base}/api/contracts`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contractNumber: 'LOT-01',
         project: 'Road A',
@@ -187,16 +212,14 @@ test('Full Contract & Contractor CRUD, validation, comments/flags, cascading del
     }).then((r) => r.json());
     const c1Id = c1Res.contract.id;
 
-    const dupContract = await fetch(`${base}/api/contracts`, {
+    const dupContract = await apiFetch(`${base}/api/contracts`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ contractNumber: 'lot-01' })
     });
     assert.equal(dupContract.status, 400);
 
-    const c2Res = await fetch(`${base}/api/contracts`, {
+    const c2Res = await apiFetch(`${base}/api/contracts`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contractNumber: 'LOT-02',
         project: 'Road B',
@@ -205,29 +228,26 @@ test('Full Contract & Contractor CRUD, validation, comments/flags, cascading del
     }).then((r) => r.json());
     const c2Id = c2Res.contract.id;
 
-    const singleContract = await fetch(`${base}/api/contracts/${c1Id}`).then((r) => r.json());
+    const singleContract = await apiFetch(`${base}/api/contracts/${c1Id}`).then((r) => r.json());
     assert.equal(singleContract.contract.contractNumber, 'LOT-01');
-    const missingContract = await fetch(`${base}/api/contracts/nonexistent-id`);
+    const missingContract = await apiFetch(`${base}/api/contracts/nonexistent-id`);
     assert.equal(missingContract.status, 404);
 
     // Contractor validation & creation
-    const missingCida = await fetch(`${base}/api/contracts/${c1Id}/contractors`, {
+    const missingCida = await apiFetch(`${base}/api/contracts/${c1Id}/contractors`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ bidderName: 'Missing CIDA Co' })
     });
     assert.equal(missingCida.status, 400);
 
-    const missingName = await fetch(`${base}/api/contracts/${c1Id}/contractors`, {
+    const missingName = await apiFetch(`${base}/api/contracts/${c1Id}/contractors`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ cidaRegNo: 'C-999' })
     });
     assert.equal(missingName.status, 400);
 
-    const b1 = await fetch(`${base}/api/contracts/${c1Id}/contractors`, {
+    const b1 = await apiFetch(`${base}/api/contracts/${c1Id}/contractors`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         cidaRegNo: 'C-101',
         bidderName: 'Contractor Alpha',
@@ -250,7 +270,7 @@ test('Full Contract & Contractor CRUD, validation, comments/flags, cascading del
     assert.equal(b1.contractor.flags.cidaRegNo, 'highlight');
 
     // CIDA lookup for auto-fill across contracts (case-insensitive, fixed fields only)
-    const lookupHit = await fetch(`${base}/api/contractors/lookup-cida?cida=c-101`).then((r) => r.json());
+    const lookupHit = await apiFetch(`${base}/api/contractors/lookup-cida?cida=c-101`).then((r) => r.json());
     assert.equal(lookupHit.found, true);
     assert.equal(lookupHit.profile.sourceContractNumber, 'LOT-01');
     assert.equal(lookupHit.profile.fixedFields.bidderName, 'Contractor Alpha');
@@ -259,22 +279,20 @@ test('Full Contract & Contractor CRUD, validation, comments/flags, cascading del
     assert.equal(lookupHit.profile.fixedFields.avgAnnualTurnover, undefined);
     assert.equal(lookupHit.profile.carryOverFields, undefined);
 
-    const lookupMiss = await fetch(`${base}/api/contractors/lookup-cida?cida=NO-SUCH-CIDA`).then((r) => r.json());
+    const lookupMiss = await apiFetch(`${base}/api/contractors/lookup-cida?cida=NO-SUCH-CIDA`).then((r) => r.json());
     assert.equal(lookupMiss.found, false);
 
-    const cidaProfiles = await fetch(`${base}/api/contractors/cida-profiles`).then((r) => r.json());
+    const cidaProfiles = await apiFetch(`${base}/api/contractors/cida-profiles`).then((r) => r.json());
     assert.equal(cidaProfiles.profiles.some((p) => p.cidaRegNo === 'C-101'), true);
 
-    const dupCida = await fetch(`${base}/api/contracts/${c1Id}/contractors`, {
+    const dupCida = await apiFetch(`${base}/api/contracts/${c1Id}/contractors`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ cidaRegNo: 'c-101', bidderName: 'Duplicate' })
     });
     assert.equal(dupCida.status, 400);
 
-    const b2 = await fetch(`${base}/api/contracts/${c1Id}/contractors`, {
+    const b2 = await apiFetch(`${base}/api/contracts/${c1Id}/contractors`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         cidaRegNo: 'C-102',
         bidderName: 'Contractor Beta',
@@ -284,9 +302,8 @@ test('Full Contract & Contractor CRUD, validation, comments/flags, cascading del
     }).then((r) => r.json());
 
     // Same CIDA allowed in LOT-02
-    const lot2B1 = await fetch(`${base}/api/contracts/${c2Id}/contractors`, {
+    const lot2B1 = await apiFetch(`${base}/api/contracts/${c2Id}/contractors`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         cidaRegNo: 'C-101',
         bidderName: 'Contractor Alpha in Lot 2',
@@ -298,19 +315,17 @@ test('Full Contract & Contractor CRUD, validation, comments/flags, cascading del
     assert.equal(lot2B1.contractor.rank, 1);
 
     // Get & Update contractor
-    const fetchedB1 = await fetch(`${base}/api/contracts/${c1Id}/contractors/${b1.contractor.id}`).then((r) => r.json());
+    const fetchedB1 = await apiFetch(`${base}/api/contracts/${c1Id}/contractors/${b1.contractor.id}`).then((r) => r.json());
     assert.equal(fetchedB1.contractor.rank, 2);
 
-    const updateDupCida = await fetch(`${base}/api/contracts/${c1Id}/contractors/${b2.contractor.id}`, {
+    const updateDupCida = await apiFetch(`${base}/api/contracts/${c1Id}/contractors/${b2.contractor.id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ cidaRegNo: 'C-101', bidderName: 'Contractor Beta' })
     });
     assert.equal(updateDupCida.status, 400);
 
-    const updatedB2 = await fetch(`${base}/api/contracts/${c1Id}/contractors/${b2.contractor.id}`, {
+    const updatedB2 = await apiFetch(`${base}/api/contracts/${c1Id}/contractors/${b2.contractor.id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         cidaRegNo: 'C-102',
         bidderName: 'Contractor Beta Updated',
@@ -321,9 +336,8 @@ test('Full Contract & Contractor CRUD, validation, comments/flags, cascading del
     assert.equal(updatedB2.contractor.bidderName, 'Contractor Beta Updated');
 
     // Update contract estimate & verify contractor % change updates
-    const updatedCfg = await fetch(`${base}/api/contracts/${c1Id}`, {
+    const updatedCfg = await apiFetch(`${base}/api/contracts/${c1Id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contractNumber: 'LOT-01',
         project: 'Road A Updated',
@@ -333,24 +347,24 @@ test('Full Contract & Contractor CRUD, validation, comments/flags, cascading del
     assert.equal(updatedCfg.contractors.find((x) => x.id === b1.contractor.id).percentageChange, 0);
 
     // Contracts list counts
-    const allContracts = await fetch(`${base}/api/contracts`).then((r) => r.json());
+    const allContracts = await apiFetch(`${base}/api/contracts`).then((r) => r.json());
     assert.equal(allContracts.contracts.length, 2);
     assert.equal(allContracts.contracts.find((x) => x.id === c1Id).contractorCount, 2);
     assert.equal(allContracts.contracts.find((x) => x.id === c1Id).responsiveCount, 2);
 
     // Delete contractor
-    const delB1 = await fetch(`${base}/api/contracts/${c1Id}/contractors/${b1.contractor.id}`, { method: 'DELETE' });
+    const delB1 = await apiFetch(`${base}/api/contracts/${c1Id}/contractors/${b1.contractor.id}`, { method: 'DELETE' });
     assert.equal(delB1.status, 200);
-    const afterDelB1 = await fetch(`${base}/api/contracts/${c1Id}/contractors/${b1.contractor.id}`);
+    const afterDelB1 = await apiFetch(`${base}/api/contracts/${c1Id}/contractors/${b1.contractor.id}`);
     assert.equal(afterDelB1.status, 404);
 
     // Delete contract cascades contractors, while ContractorProfile keeps fixed details for future tenders
-    const delC1 = await fetch(`${base}/api/contracts/${c1Id}`, { method: 'DELETE' });
+    const delC1 = await apiFetch(`${base}/api/contracts/${c1Id}`, { method: 'DELETE' });
     assert.equal(delC1.status, 200);
-    const afterDelC1 = await fetch(`${base}/api/contracts/${c1Id}/contractors`);
+    const afterDelC1 = await apiFetch(`${base}/api/contracts/${c1Id}/contractors`);
     assert.equal(afterDelC1.status, 404);
 
-    const profileStillExists = await fetch(`${base}/api/contractors/lookup-cida?cida=C-101`).then((r) => r.json());
+    const profileStillExists = await apiFetch(`${base}/api/contractors/lookup-cida?cida=C-101`).then((r) => r.json());
     assert.equal(profileStillExists.found, true);
     assert.equal(profileStillExists.profile.fixedFields.bidderName, 'Contractor Alpha in Lot 2');
     assert.equal(profileStillExists.profile.fixedFields.address, 'Colombo 05');
@@ -366,33 +380,157 @@ test('Full Contract & Contractor CRUD, validation, comments/flags, cascading del
   }
 });
 
-test('Staff password protection enforces login across protected routes when APP_PASSWORD is set', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l1-portal-auth-'));
+test('User registration, pending block, Admin approval/rejection/deletion workflow', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l1-portal-users-'));
+  const port = 3499;
+  const proc = await startTestServer(port, tmpDir);
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    // 1. Setup initial admin
+    const adminSetup = await fetch(`${base}/api/auth/setup-admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Chief Engineer',
+        email: 'admin@rda.gov.lk',
+        password: 'super-admin-pass'
+      })
+    }).then((r) => r.json());
+    assert.equal(adminSetup.ok, true);
+    const adminHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${adminSetup.token}`
+    };
+
+    // Second setup attempt must fail with 403
+    const secondSetup = await fetch(`${base}/api/auth/setup-admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Rogue Admin',
+        email: 'rogue@rda.gov.lk',
+        password: 'password123'
+      })
+    });
+    assert.equal(secondSetup.status, 403);
+
+    // 2. Public user registration creates a pending account without issuing a token
+    const regRes = await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Nimal Perera',
+        email: 'nimal@rda.gov.lk',
+        designation: 'Technical Officer',
+        password: 'staff-pass-123'
+      })
+    });
+    assert.equal(regRes.status, 201);
+    const regJson = await regRes.json();
+    assert.equal(regJson.pendingApproval, true);
+    assert.equal(regJson.token, undefined);
+    assert.equal(regJson.user.status, 'pending');
+    const staffId = regJson.user.id;
+
+    // 3. Pending user cannot log in until approved
+    const pendingLogin = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'nimal@rda.gov.lk', password: 'staff-pass-123' })
+    });
+    assert.equal(pendingLogin.status, 403);
+    const pendingLoginJson = await pendingLogin.json();
+    assert.equal(pendingLoginJson.code, 'PENDING_APPROVAL');
+
+    // 4. Admin sees pending user and approves
+    const listRes = await fetch(`${base}/api/admin/users`, { headers: adminHeaders }).then((r) => r.json());
+    assert.equal(listRes.counts.pending, 1);
+
+    const approveRes = await fetch(`${base}/api/admin/users/${staffId}/approve`, {
+      method: 'POST',
+      headers: adminHeaders
+    });
+    assert.equal(approveRes.status, 200);
+    const approveJson = await approveRes.json();
+    assert.equal(approveJson.user.status, 'approved');
+
+    // 5. Approved user can now log in and access portal routes, but cannot access admin routes
+    const staffLogin = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'nimal@rda.gov.lk', password: 'staff-pass-123' })
+    }).then((r) => r.json());
+    assert.equal(staffLogin.ok, true);
+    assert.ok(staffLogin.token);
+    const staffHeaders = { Authorization: `Bearer ${staffLogin.token}` };
+
+    assert.equal((await fetch(`${base}/api/contracts`, { headers: staffHeaders })).status, 200);
+    assert.equal((await fetch(`${base}/api/admin/users`, { headers: staffHeaders })).status, 403);
+
+    // 6. Rejecting user revokes active session immediately and blocks login
+    const rejectRes = await fetch(`${base}/api/admin/users/${staffId}/reject`, {
+      method: 'POST',
+      headers: adminHeaders
+    });
+    assert.equal(rejectRes.status, 200);
+    assert.equal((await fetch(`${base}/api/contracts`, { headers: staffHeaders })).status, 401);
+
+    const rejectedLogin = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'nimal@rda.gov.lk', password: 'staff-pass-123' })
+    });
+    assert.equal(rejectedLogin.status, 403);
+
+    // 7. Deleting user removes account cleanly
+    const deleteRes = await fetch(`${base}/api/admin/users/${staffId}`, {
+      method: 'DELETE',
+      headers: adminHeaders
+    });
+    assert.equal(deleteRes.status, 200);
+    const deletedLogin = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'nimal@rda.gov.lk', password: 'staff-pass-123' })
+    });
+    assert.equal(deletedLogin.status, 401);
+  } finally {
+    proc.kill();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Environment Admin credentials bypass initial setup when ADMIN_EMAIL and ADMIN_PASSWORD are set', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l1-portal-envadmin-'));
   const port = 3498;
-  const proc = await startTestServer(port, tmpDir, { APP_PASSWORD: 'test-secret-password' });
+  const proc = await startTestServer(port, tmpDir, {
+    ADMIN_EMAIL: 'envadmin@rda.gov.lk',
+    ADMIN_PASSWORD: 'env-secret-password'
+  });
   const base = `http://127.0.0.1:${port}`;
 
   try {
     const health = await fetch(`${base}/api/health`).then((r) => r.json());
     assert.equal(health.authRequired, true);
+    assert.equal(health.setupRequired, false);
 
     assert.equal((await fetch(`${base}/api/contracts`)).status, 401);
-    assert.equal((await fetch(`${base}/api/schema`)).status, 401);
 
-    const badLogin = await fetch(`${base}/api/login`, {
+    const badLogin = await fetch(`${base}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: 'wrong' })
+      body: JSON.stringify({ email: 'envadmin@rda.gov.lk', password: 'wrong' })
     });
     assert.equal(badLogin.status, 401);
 
-    const goodLogin = await fetch(`${base}/api/login`, {
+    const goodLogin = await fetch(`${base}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: 'test-secret-password' })
+      body: JSON.stringify({ email: 'envadmin@rda.gov.lk', password: 'env-secret-password' })
     }).then((r) => r.json());
     assert.equal(goodLogin.ok, true);
-    assert.ok(goodLogin.token);
+    assert.equal(goodLogin.user.role, 'admin');
 
     const authed = await fetch(`${base}/api/contracts`, {
       headers: { Authorization: `Bearer ${goodLogin.token}` }

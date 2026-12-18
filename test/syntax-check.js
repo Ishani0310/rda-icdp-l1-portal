@@ -7,6 +7,7 @@ const files = [
   'models/ContractConfig.js',
   'models/Contractor.js',
   'models/ContractorProfile.js',
+  'models/User.js',
   'public/l1-schema.js',
   'public/app.js'
 ];

@@ -4,21 +4,84 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=2" />
+  <link rel="stylesheet" href="/styles.css?v=3" />
 </head>
 <body>
-  <!-- Optional Staff Login Screen (only shown if APP_PASSWORD is set) -->
+  <!-- Auth Screen: Sign In / Create Account / Initial Admin Setup -->
   <div id="login-screen" class="login-screen hidden">
     <div class="login-card">
-      <div class="badge-gov">L1 EVALUATION PORTAL</div>
-      <h1>Staff Access Required</h1>
-      <p>Enter the staff password to view and enter L1 contractor evaluation forms.</p>
-      <form id="login-form">
-        <label for="login-password">Staff Password</label>
-        <input id="login-password" type="password" required placeholder="Enter password" autocomplete="current-password" />
-        <div id="login-error" class="error-text hidden"></div>
-        <button type="submit" class="btn btn-primary btn-full">Sign In</button>
-      </form>
+      <div class="badge-gov">RDA · ICDP L1 EVALUATION PORTAL</div>
+
+      <!-- Initial Admin Setup Panel (only when no Admin exists yet) -->
+      <div id="auth-setup-panel" class="hidden">
+        <h1>Initial Admin Setup</h1>
+        <p>No Admin account exists yet. Create the first Admin account to manage user approvals and portal access.</p>
+        <form id="setup-admin-form">
+          <label for="setup-name">Admin Full Name</label>
+          <input id="setup-name" type="text" required placeholder="e.g. Eng. Kamal Perera" autocomplete="name" />
+
+          <label for="setup-email">Admin Email</label>
+          <input id="setup-email" type="email" required placeholder="admin@rda.gov.lk" autocomplete="email" />
+
+          <label for="setup-designation">Designation (Optional)</label>
+          <input id="setup-designation" type="text" placeholder="e.g. Project Engineer / Admin" />
+
+          <label for="setup-password">Password (min 6 characters)</label>
+          <input id="setup-password" type="password" required minlength="6" placeholder="Create strong password" autocomplete="new-password" />
+
+          <label for="setup-confirm-password">Confirm Password</label>
+          <input id="setup-confirm-password" type="password" required minlength="6" placeholder="Re-enter password" autocomplete="new-password" />
+
+          <div id="setup-error" class="error-text hidden"></div>
+          <button type="submit" class="btn btn-primary btn-full">Create Admin Account & Sign In</button>
+        </form>
+      </div>
+
+      <!-- Standard Sign In / Create Account Panel -->
+      <div id="auth-main-panel">
+        <div class="auth-tabs" role="tablist">
+          <button id="auth-tab-login" type="button" class="auth-tab active" role="tab" aria-selected="true">Sign In</button>
+          <button id="auth-tab-register" type="button" class="auth-tab" role="tab" aria-selected="false">Create Account</button>
+        </div>
+
+        <form id="login-form">
+          <h1>Portal Sign In</h1>
+          <p>Sign in with your approved account to access L1 contract evaluations.</p>
+
+          <label for="login-email">Email Address</label>
+          <input id="login-email" type="email" required placeholder="you@example.com" autocomplete="email" />
+
+          <label for="login-password">Password</label>
+          <input id="login-password" type="password" required placeholder="Enter password" autocomplete="current-password" />
+
+          <div id="login-error" class="error-text hidden"></div>
+          <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+        </form>
+
+        <form id="register-form" class="hidden">
+          <h1>Create Staff Account</h1>
+          <p>Register for portal access. You can sign in after an Admin approves your account.</p>
+
+          <label for="register-name">Full Name</label>
+          <input id="register-name" type="text" required placeholder="e.g. Nimal Silva" autocomplete="name" />
+
+          <label for="register-email">Email Address</label>
+          <input id="register-email" type="email" required placeholder="you@example.com" autocomplete="email" />
+
+          <label for="register-designation">Designation (Optional)</label>
+          <input id="register-designation" type="text" placeholder="e.g. Technical Officer" />
+
+          <label for="register-password">Password (min 6 characters)</label>
+          <input id="register-password" type="password" required minlength="6" placeholder="Create password" autocomplete="new-password" />
+
+          <label for="register-confirm-password">Confirm Password</label>
+          <input id="register-confirm-password" type="password" required minlength="6" placeholder="Re-enter password" autocomplete="new-password" />
+
+          <div id="register-error" class="error-text hidden"></div>
+          <div id="register-success" class="success-text hidden"></div>
+          <button type="submit" class="btn btn-primary btn-full">Create Account</button>
+        </form>
+      </div>
     </div>
   </div>
 
@@ -74,8 +137,21 @@
           <div id="side-contracts-list" class="side-contracts-list"></div>
         </div>
 
-        <div id="side-auth-group" class="side-nav-group hidden">
-          <div class="side-nav-label">Session</div>
+        <div id="side-admin-group" class="side-nav-group hidden">
+          <div class="side-nav-label">Administration</div>
+          <button id="nav-users-btn" type="button" class="side-nav-item">
+            <span class="side-nav-icon">👥</span>
+            <span>User Approvals</span>
+            <span id="pending-users-badge" class="side-badge hidden">0</span>
+          </button>
+        </div>
+
+        <div id="side-auth-group" class="side-nav-group">
+          <div class="side-nav-label">Account</div>
+          <div id="side-user-info" class="side-user-box hidden">
+            <div id="side-user-name" class="side-user-name"></div>
+            <div id="side-user-meta" class="side-user-meta"></div>
+          </div>
           <button id="nav-logout-btn" type="button" class="side-nav-item">
             <span class="side-nav-icon">🔒</span>
             <span>Sign Out</span>
@@ -255,11 +331,56 @@
           </div>
         </form>
       </section>
+
+      <!-- VIEW 5: ADMIN USER APPROVALS -->
+      <section id="view-users" class="view-section hidden">
+        <div class="form-topbar">
+          <div>
+            <button id="users-back-btn" class="btn btn-link">← Back to All Contracts</button>
+            <h2>User Account Approvals</h2>
+            <p class="muted">Approve or reject registered accounts. Pending users cannot sign in until an Admin accepts them.</p>
+          </div>
+          <div class="form-top-actions">
+            <button id="users-refresh-btn" type="button" class="btn btn-secondary">Refresh List</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div class="user-filter-tabs" role="tablist">
+              <button type="button" class="btn btn-sm btn-primary" data-user-filter="all">All (<span id="users-count-all">0</span>)</button>
+              <button type="button" class="btn btn-sm btn-secondary" data-user-filter="pending">Pending (<span id="users-count-pending">0</span>)</button>
+              <button type="button" class="btn btn-sm btn-secondary" data-user-filter="approved">Approved (<span id="users-count-approved">0</span>)</button>
+              <button type="button" class="btn btn-sm btn-secondary" data-user-filter="rejected">Rejected (<span id="users-count-rejected">0</span>)</button>
+            </div>
+          </div>
+
+          <div id="users-table-wrap" class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Designation</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="users-tbody"></tbody>
+            </table>
+          </div>
+
+          <div id="users-empty" class="empty-state hidden">
+            <p>No user accounts found for this filter.</p>
+          </div>
+        </div>
+      </section>
       </main>
     </div>
   </div>
 
-  <script src="/l1-schema.js?v=2"></script>
-  <script src="/app.js?v=2"></script>
+  <script src="/l1-schema.js?v=3"></script>
+  <script src="/app.js?v=3"></script>
 </body>
 </html>

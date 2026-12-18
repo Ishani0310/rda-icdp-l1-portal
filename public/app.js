@@ -11,7 +11,11 @@
 
   const state = {
     token: localStorage.getItem('l1_portal_token') || '',
-    authRequired: false,
+    authRequired: true,
+    setupRequired: false,
+    user: null,
+    adminUsers: [],
+    userFilter: 'all',
     contracts: [],
     activeContractId: null,
     activeContract: null,
@@ -30,9 +34,29 @@
 
   const els = {
     loginScreen: document.getElementById('login-screen'),
+    authSetupPanel: document.getElementById('auth-setup-panel'),
+    authMainPanel: document.getElementById('auth-main-panel'),
+    setupAdminForm: document.getElementById('setup-admin-form'),
+    setupName: document.getElementById('setup-name'),
+    setupEmail: document.getElementById('setup-email'),
+    setupDesignation: document.getElementById('setup-designation'),
+    setupPassword: document.getElementById('setup-password'),
+    setupConfirmPassword: document.getElementById('setup-confirm-password'),
+    setupError: document.getElementById('setup-error'),
+    authTabLogin: document.getElementById('auth-tab-login'),
+    authTabRegister: document.getElementById('auth-tab-register'),
     loginForm: document.getElementById('login-form'),
+    loginEmail: document.getElementById('login-email'),
     loginPassword: document.getElementById('login-password'),
     loginError: document.getElementById('login-error'),
+    registerForm: document.getElementById('register-form'),
+    registerName: document.getElementById('register-name'),
+    registerEmail: document.getElementById('register-email'),
+    registerDesignation: document.getElementById('register-designation'),
+    registerPassword: document.getElementById('register-password'),
+    registerConfirmPassword: document.getElementById('register-confirm-password'),
+    registerError: document.getElementById('register-error'),
+    registerSuccess: document.getElementById('register-success'),
     appShell: document.getElementById('app-shell'),
     storagePill: document.getElementById('storage-status-pill'),
     toast: document.getElementById('toast'),
@@ -50,7 +74,13 @@
     sideActiveContractTag: document.getElementById('side-active-contract-tag'),
     sideQuickContractsGroup: document.getElementById('side-quick-contracts-group'),
     sideContractsList: document.getElementById('side-contracts-list'),
+    sideAdminGroup: document.getElementById('side-admin-group'),
+    navUsersBtn: document.getElementById('nav-users-btn'),
+    pendingUsersBadge: document.getElementById('pending-users-badge'),
     sideAuthGroup: document.getElementById('side-auth-group'),
+    sideUserInfo: document.getElementById('side-user-info'),
+    sideUserName: document.getElementById('side-user-name'),
+    sideUserMeta: document.getElementById('side-user-meta'),
     navLogoutBtn: document.getElementById('nav-logout-btn'),
 
     navContractsBtn: document.getElementById('nav-contracts-btn'),
@@ -64,6 +94,17 @@
     viewForm: document.getElementById('view-form'),
     viewSummary: document.getElementById('view-summary'),
     viewSettings: document.getElementById('view-settings'),
+    viewUsers: document.getElementById('view-users'),
+
+    usersBackBtn: document.getElementById('users-back-btn'),
+    usersRefreshBtn: document.getElementById('users-refresh-btn'),
+    usersCountAll: document.getElementById('users-count-all'),
+    usersCountPending: document.getElementById('users-count-pending'),
+    usersCountApproved: document.getElementById('users-count-approved'),
+    usersCountRejected: document.getElementById('users-count-rejected'),
+    usersTableWrap: document.getElementById('users-table-wrap'),
+    usersTbody: document.getElementById('users-tbody'),
+    usersEmpty: document.getElementById('users-empty'),
 
     contractSearchInput: document.getElementById('contract-search-input'),
     contractsNewBtn: document.getElementById('contracts-new-btn'),
@@ -158,7 +199,10 @@
     }
     const res = await fetch(url, Object.assign({}, options, { headers }));
     if (res.status === 401) {
-      showLogin();
+      state.token = '';
+      state.user = null;
+      localStorage.removeItem('l1_portal_token');
+      refreshAuthStatusAndShowLogin();
       throw new Error('Authentication required');
     }
     const json = await res.json();
@@ -168,7 +212,43 @@
     return json;
   }
 
-  function showLogin() {
+  function setAuthMode(mode) {
+    els.loginError.classList.add('hidden');
+    els.registerError.classList.add('hidden');
+    els.setupError.classList.add('hidden');
+    if (mode !== 'register') {
+      els.registerSuccess.classList.add('hidden');
+    }
+
+    if (mode === 'setup' || state.setupRequired) {
+      els.authSetupPanel.classList.remove('hidden');
+      els.authMainPanel.classList.add('hidden');
+      return;
+    }
+
+    els.authSetupPanel.classList.add('hidden');
+    els.authMainPanel.classList.remove('hidden');
+    const isRegister = mode === 'register';
+    els.authTabLogin.classList.toggle('active', !isRegister);
+    els.authTabLogin.setAttribute('aria-selected', String(!isRegister));
+    els.authTabRegister.classList.toggle('active', isRegister);
+    els.authTabRegister.setAttribute('aria-selected', String(isRegister));
+    els.loginForm.classList.toggle('hidden', isRegister);
+    els.registerForm.classList.toggle('hidden', !isRegister);
+  }
+
+  async function refreshAuthStatusAndShowLogin() {
+    try {
+      const status = await fetch('/api/auth/status').then((r) => r.json());
+      state.setupRequired = Boolean(status.setupRequired);
+    } catch (_) {
+      // keep current state.setupRequired on network hiccup
+    }
+    showLogin();
+  }
+
+  function showLogin(mode) {
+    setAuthMode(mode || (state.setupRequired ? 'setup' : 'login'));
     els.loginScreen.classList.remove('hidden');
     els.appShell.classList.add('hidden');
   }
@@ -176,10 +256,31 @@
   function showApp() {
     els.loginScreen.classList.add('hidden');
     els.appShell.classList.remove('hidden');
+    updateUserUI();
+  }
+
+  function updateUserUI() {
+    const user = state.user;
+    const isAdmin = Boolean(user && user.role === 'admin');
+    els.sideAdminGroup.classList.toggle('hidden', !isAdmin);
+
+    if (user) {
+      els.sideUserInfo.classList.remove('hidden');
+      els.sideUserName.textContent = user.fullName || user.email || 'User';
+      const roleLabel = isAdmin ? 'Admin' : 'Staff';
+      els.sideUserMeta.textContent = user.designation ? `${roleLabel} · ${user.designation}` : roleLabel;
+    } else {
+      els.sideUserInfo.classList.add('hidden');
+    }
+
+    const pendingCount = state.adminUsers.filter((u) => u.status === 'pending').length;
+    els.pendingUsersBadge.textContent = String(pendingCount);
+    els.pendingUsersBadge.classList.toggle('hidden', !isAdmin || pendingCount === 0);
   }
 
   function buildHash(viewName) {
     if (viewName === 'contracts') return '#contracts';
+    if (viewName === 'users') return '#users';
     if (viewName === 'settings') {
       return state.editingContractId
         ? `#contract/${encodeURIComponent(state.editingContractId)}/settings`
@@ -228,7 +329,11 @@
   }
 
   function renderSidebar(viewName) {
-    const inContract = Boolean(state.activeContractId) && viewName !== 'contracts' && !(viewName === 'settings' && !state.editingContractId);
+    const inContract =
+      Boolean(state.activeContractId) &&
+      viewName !== 'contracts' &&
+      viewName !== 'users' &&
+      !(viewName === 'settings' && !state.editingContractId);
     els.sideActiveContractGroup.classList.toggle('hidden', !inContract);
     if (inContract && state.activeContract) {
       els.sideActiveContractTag.textContent = state.activeContract.contractNumber || '';
@@ -239,6 +344,7 @@
     els.navListBtn.classList.toggle('active', viewName === 'list' || viewName === 'summary');
     els.navAddBtn.classList.toggle('active', viewName === 'form');
     els.navSettingsBtn.classList.toggle('active', viewName === 'settings' && Boolean(state.editingContractId));
+    els.navUsersBtn.classList.toggle('active', viewName === 'users');
 
     if (state.contracts.length > 0) {
       els.sideQuickContractsGroup.classList.remove('hidden');
@@ -265,8 +371,10 @@
     els.viewForm.classList.toggle('hidden', viewName !== 'form');
     els.viewSummary.classList.toggle('hidden', viewName !== 'summary');
     els.viewSettings.classList.toggle('hidden', viewName !== 'settings');
+    els.viewUsers.classList.toggle('hidden', viewName !== 'users');
 
     if (viewName === 'contracts') state.currentRouteMode = 'contracts';
+    else if (viewName === 'users') state.currentRouteMode = 'users';
     else if (viewName === 'list') state.currentRouteMode = `list:${state.activeContractId}`;
     else if (viewName === 'settings') state.currentRouteMode = `settings:${state.editingContractId || 'new'}`;
     else if (viewName === 'summary') state.currentRouteMode = `summary:${state.activeContractId}:${state.summaryId || ''}`;
@@ -282,7 +390,18 @@
   }
 
   function renderHeader(viewName) {
-    const inContract = Boolean(state.activeContract) && viewName !== 'contracts' && !(viewName === 'settings' && !state.editingContractId);
+    if (viewName === 'users') {
+      els.headerSheetBadge.textContent = 'ADMINISTRATION';
+      els.headerContractNo.textContent = 'User Approvals';
+      els.headerProjectTitle.textContent = 'User Account Approvals';
+      els.headerRoadTitle.textContent = 'Review registered user accounts and approve or reject portal access.';
+      return;
+    }
+
+    const inContract =
+      Boolean(state.activeContract) &&
+      viewName !== 'contracts' &&
+      !(viewName === 'settings' && !state.editingContractId);
     if (!inContract) {
       els.headerSheetBadge.textContent = 'RESPONSIVENESS CHECK (L1)';
       els.headerContractNo.textContent = `${state.contracts.length} Contract${state.contracts.length === 1 ? '' : 's'}`;
@@ -1136,12 +1255,107 @@
     }
   }
 
+  async function loadAdminUsers(showErrors = true) {
+    if (!state.user || state.user.role !== 'admin') return;
+    try {
+      const res = await api('/api/admin/users');
+      state.adminUsers = res.users || [];
+      updateUserUI();
+      if (!els.viewUsers.classList.contains('hidden')) {
+        renderAdminUsers();
+      }
+    } catch (err) {
+      if (showErrors && err.message !== 'Authentication required') {
+        showToast(err.message, true);
+      }
+    }
+  }
+
+  function renderAdminUsers() {
+    const users = state.adminUsers || [];
+    const counts = {
+      all: users.length,
+      pending: users.filter((u) => u.status === 'pending').length,
+      approved: users.filter((u) => u.status === 'approved').length,
+      rejected: users.filter((u) => u.status === 'rejected').length
+    };
+    els.usersCountAll.textContent = String(counts.all);
+    els.usersCountPending.textContent = String(counts.pending);
+    els.usersCountApproved.textContent = String(counts.approved);
+    els.usersCountRejected.textContent = String(counts.rejected);
+
+    document.querySelectorAll('[data-user-filter]').forEach((btn) => {
+      const isActive = btn.dataset.userFilter === state.userFilter;
+      btn.classList.toggle('btn-primary', isActive);
+      btn.classList.toggle('btn-secondary', !isActive);
+    });
+
+    const filtered = state.userFilter === 'all' ? users : users.filter((u) => u.status === state.userFilter);
+    if (filtered.length === 0) {
+      els.usersTableWrap.classList.add('hidden');
+      els.usersEmpty.classList.remove('hidden');
+      els.usersTbody.innerHTML = '';
+      return;
+    }
+
+    els.usersTableWrap.classList.remove('hidden');
+    els.usersEmpty.classList.add('hidden');
+
+    els.usersTbody.innerHTML = filtered
+      .map((u) => {
+        const isSelf = state.user && state.user.id === u.id;
+        const statusCls = u.status === 'approved' ? 'status-pass' : u.status === 'rejected' ? 'status-fail' : 'status-pending';
+        const statusLabel = u.status === 'approved' ? 'Approved' : u.status === 'rejected' ? 'Rejected' : 'Pending';
+        const actions = [];
+        if (u.status !== 'approved') {
+          actions.push(`<button type="button" class="btn btn-sm btn-primary" data-user-action="approve" data-user-id="${escapeHtml(u.id)}">Approve</button>`);
+        }
+        if (!isSelf && u.status !== 'rejected') {
+          actions.push(`<button type="button" class="btn btn-sm btn-secondary" data-user-action="reject" data-user-id="${escapeHtml(u.id)}">Reject</button>`);
+        }
+        if (!isSelf) {
+          actions.push(`<button type="button" class="btn btn-sm btn-danger" data-user-action="delete" data-user-id="${escapeHtml(u.id)}">Delete</button>`);
+        } else {
+          actions.push('<span class="muted">Current Admin</span>');
+        }
+        return `
+          <tr>
+            <td data-label="Name"><strong>${escapeHtml(u.fullName)}</strong></td>
+            <td data-label="Email">${escapeHtml(u.email)}</td>
+            <td data-label="Designation">${escapeHtml(u.designation || '—')}</td>
+            <td data-label="Role">${escapeHtml(u.role === 'admin' ? 'Admin' : 'Staff')}</td>
+            <td data-label="Status"><span class="status-pill ${statusCls}">${statusLabel}</span></td>
+            <td class="actions-cell">${actions.join('')}</td>
+          </tr>
+        `;
+      })
+      .join('');
+  }
+
+  async function openUsersView(options = {}) {
+    if (!state.user || state.user.role !== 'admin') {
+      switchView('contracts', { replace: true });
+      return;
+    }
+    switchView('users', options);
+    await loadAdminUsers();
+  }
+
   async function applyRouteFromHash() {
     const raw = (window.location.hash || '').replace(/^#/, '');
     if (!raw || raw === 'contracts') {
       state.activeContractId = null;
       state.activeContract = null;
       switchView('contracts', { skipHistory: true });
+      return;
+    }
+
+    if (raw === 'users') {
+      if (state.user && state.user.role === 'admin') {
+        await openUsersView({ skipHistory: true });
+      } else {
+        switchView('contracts', { replace: true });
+      }
       return;
     }
 
@@ -1235,24 +1449,33 @@
     switchView('contracts', { replace: true });
   }
 
+  async function enterAuthenticatedApp() {
+    showApp();
+    await loadContracts();
+    if (state.user && state.user.role === 'admin') {
+      loadAdminUsers(false);
+    }
+    if (!window.location.hash) {
+      pushRoute('contracts', true);
+    }
+    await applyRouteFromHash();
+  }
+
   async function init() {
     const health = await fetch('/api/health').then((r) => r.json());
-    state.authRequired = Boolean(health.authRequired);
-    els.sideAuthGroup.classList.toggle('hidden', !state.authRequired);
+    state.authRequired = true;
+    state.setupRequired = Boolean(health.setupRequired);
     updateStoragePill(health.storage);
 
-    if (state.authRequired && !state.token) {
+    if (!state.token) {
       showLogin();
       return;
     }
 
     try {
-      showApp();
-      await loadContracts();
-      if (!window.location.hash) {
-        pushRoute('contracts', true);
-      }
-      await applyRouteFromHash();
+      const me = await api('/api/auth/me');
+      state.user = me.user || null;
+      await enterAuthenticatedApp();
     } catch (err) {
       if (err.message !== 'Authentication required') {
         showToast(err.message, true);
@@ -1261,29 +1484,97 @@
   }
 
   // Event Listeners
+  els.authTabLogin.addEventListener('click', () => setAuthMode('login'));
+  els.authTabRegister.addEventListener('click', () => setAuthMode('register'));
+
+  els.setupAdminForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    els.setupError.classList.add('hidden');
+    if (els.setupPassword.value !== els.setupConfirmPassword.value) {
+      els.setupError.textContent = 'Passwords do not match.';
+      els.setupError.classList.remove('hidden');
+      return;
+    }
+    try {
+      const res = await fetch('/api/auth/setup-admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: els.setupName.value.trim(),
+          email: els.setupEmail.value.trim(),
+          designation: els.setupDesignation.value.trim(),
+          password: els.setupPassword.value
+        })
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Admin setup failed');
+      state.token = json.token;
+      state.user = json.user;
+      state.setupRequired = false;
+      localStorage.setItem('l1_portal_token', state.token);
+      els.setupAdminForm.reset();
+      await enterAuthenticatedApp();
+      showToast('Admin account created.');
+    } catch (err) {
+      els.setupError.textContent = err.message;
+      els.setupError.classList.remove('hidden');
+    }
+  });
+
   els.loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     els.loginError.classList.add('hidden');
     try {
-      const res = await fetch('/api/login', {
+      const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: els.loginPassword.value })
+        body: JSON.stringify({
+          email: els.loginEmail.value.trim(),
+          password: els.loginPassword.value
+        })
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Login failed');
       state.token = json.token;
+      state.user = json.user;
       localStorage.setItem('l1_portal_token', state.token);
       els.loginPassword.value = '';
-      showApp();
-      await loadContracts();
-      if (!window.location.hash) {
-        pushRoute('contracts', true);
-      }
-      await applyRouteFromHash();
+      await enterAuthenticatedApp();
     } catch (err) {
       els.loginError.textContent = err.message;
       els.loginError.classList.remove('hidden');
+    }
+  });
+
+  els.registerForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    els.registerError.classList.add('hidden');
+    els.registerSuccess.classList.add('hidden');
+    if (els.registerPassword.value !== els.registerConfirmPassword.value) {
+      els.registerError.textContent = 'Passwords do not match.';
+      els.registerError.classList.remove('hidden');
+      return;
+    }
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: els.registerName.value.trim(),
+          email: els.registerEmail.value.trim(),
+          designation: els.registerDesignation.value.trim(),
+          password: els.registerPassword.value
+        })
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Registration failed');
+      els.registerForm.reset();
+      els.registerSuccess.textContent =
+        json.message || 'Account created. Please wait for Admin approval before signing in.';
+      els.registerSuccess.classList.remove('hidden');
+    } catch (err) {
+      els.registerError.textContent = err.message;
+      els.registerError.classList.remove('hidden');
     }
   });
 
@@ -1314,12 +1605,71 @@
     }
   });
 
-  els.navLogoutBtn.addEventListener('click', () => {
+  els.navLogoutBtn.addEventListener('click', async () => {
     if (!confirmDiscardIfDirty()) return;
+    if (state.token) {
+      fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${state.token}` }
+      }).catch(() => {});
+    }
     state.token = '';
+    state.user = null;
+    state.adminUsers = [];
+    state.contracts = [];
+    state.activeContractId = null;
+    state.activeContract = null;
     localStorage.removeItem('l1_portal_token');
     closeSidebar();
-    showLogin();
+    await refreshAuthStatusAndShowLogin();
+  });
+
+  els.navUsersBtn.addEventListener('click', async () => {
+    if (!confirmDiscardIfDirty()) return;
+    await openUsersView();
+  });
+  els.usersBackBtn.addEventListener('click', () => switchView('contracts'));
+  els.usersRefreshBtn.addEventListener('click', () => loadAdminUsers());
+
+  document.querySelectorAll('[data-user-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.userFilter = btn.dataset.userFilter || 'all';
+      renderAdminUsers();
+    });
+  });
+
+  els.usersTbody.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-user-action]');
+    if (!btn) return;
+    const action = btn.dataset.userAction;
+    const id = btn.dataset.userId;
+    if (!id) return;
+
+    const target = state.adminUsers.find((u) => u.id === id);
+    const label = target ? `${target.fullName} (${target.email})` : 'this account';
+
+    if (action === 'reject' && !window.confirm(`Reject account for ${label}? They will not be able to sign in.`)) {
+      return;
+    }
+    if (action === 'delete' && !window.confirm(`Delete account for ${label}? This cannot be undone.`)) {
+      return;
+    }
+
+    try {
+      if (action === 'approve') {
+        await api(`/api/admin/users/${encodeURIComponent(id)}/approve`, { method: 'POST' });
+        showToast('Account approved.');
+      } else if (action === 'reject') {
+        await api(`/api/admin/users/${encodeURIComponent(id)}/reject`, { method: 'POST' });
+        showToast('Account rejected.');
+      } else if (action === 'delete') {
+        await api(`/api/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        showToast('Account deleted.');
+      }
+      await loadAdminUsers();
+    } catch (err) {
+      showToast(err.message, true);
+    }
   });
 
   els.sideContractsList.addEventListener('click', async (e) => {

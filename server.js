@@ -7,8 +7,10 @@ const L1Schema = require('./public/l1-schema');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+const ADMIN_PASSWORD = (process.env.ADMIN_PASSWORD || '').trim();
 const APP_PASSWORD = (process.env.APP_PASSWORD || '').trim();
-const activeTokens = new Set();
+const activeSessions = new Map();
 
 app.use(express.json({ limit: '2mb' }));
 app.use(
@@ -21,35 +23,322 @@ app.use(
   })
 );
 
-function requireAuth(req, res, next) {
-  if (!APP_PASSWORD) return next();
+function safeStringEqual(a, b) {
+  const hashA = crypto.createHash('sha256').update(String(a || '')).digest();
+  const hashB = crypto.createHash('sha256').update(String(b || '')).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function hasEnvAdmin() {
+  return Boolean(ADMIN_EMAIL && ADMIN_PASSWORD);
+}
+
+async function isInitialSetupRequired() {
+  if (hasEnvAdmin()) return false;
+  return !(await storage.hasAdminUser());
+}
+
+function createSession(user) {
+  const token = crypto.randomBytes(24).toString('hex');
+  activeSessions.set(token, {
+    user,
+    createdAt: Date.now()
+  });
+  return token;
+}
+
+function invalidateUserSessions(userId) {
+  for (const [token, session] of activeSessions.entries()) {
+    if (session && session.user && session.user.id === userId) {
+      activeSessions.delete(token);
+    }
+  }
+}
+
+function getBearerToken(req) {
   const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  if (!token || !activeTokens.has(token)) {
-    return res.status(401).json({ error: 'Authentication required' });
+  return authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+}
+
+async function requireAuth(req, res, next) {
+  try {
+    const token = getBearerToken(req);
+    if (!token) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    const session = activeSessions.get(token);
+    if (!session || !session.user) {
+      return res.status(401).json({ error: 'Session expired. Please sign in again.' });
+    }
+    if (session.user.source === 'db') {
+      const freshUser = await storage.findUserById(session.user.id);
+      if (!freshUser || freshUser.status !== 'approved') {
+        activeSessions.delete(token);
+        return res.status(401).json({ error: 'Account is no longer active. Please contact Admin.' });
+      }
+      session.user = { ...freshUser, source: 'db' };
+    }
+    req.authToken = token;
+    req.user = session.user;
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+}
+
+function requireAdmin(req, res, next) {
+  if (!req.user || req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Admin access required' });
   }
   return next();
 }
 
-app.get('/api/health', (req, res) => {
-  res.json({
-    ok: true,
-    authRequired: Boolean(APP_PASSWORD),
-    storage: storage.getStatus()
-  });
+app.get('/api/health', async (req, res, next) => {
+  try {
+    const setupRequired = await isInitialSetupRequired();
+    res.json({
+      ok: true,
+      authRequired: true,
+      setupRequired,
+      legacyPasswordEnabled: Boolean(APP_PASSWORD),
+      storage: storage.getStatus()
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get('/api/auth/status', async (req, res, next) => {
+  try {
+    const setupRequired = await isInitialSetupRequired();
+    res.json({
+      ok: true,
+      authRequired: true,
+      setupRequired,
+      legacyPasswordEnabled: Boolean(APP_PASSWORD)
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/auth/setup-admin', async (req, res, next) => {
+  try {
+    const setupRequired = await isInitialSetupRequired();
+    if (!setupRequired) {
+      return res.status(403).json({ error: 'Admin account already exists. Please sign in.' });
+    }
+    const { fullName, email, designation, password } = req.body || {};
+    if (!fullName || !String(fullName).trim()) {
+      return res.status(400).json({ error: 'Full name is required' });
+    }
+    if (!email || !String(email).includes('@')) {
+      return res.status(400).json({ error: 'A valid email address is required' });
+    }
+    if (!password || String(password).length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    }
+    const created = await storage.createUserAccount({
+      fullName,
+      email,
+      designation,
+      password,
+      role: 'admin',
+      status: 'approved'
+    });
+    const sessionUser = { ...created, source: 'db' };
+    const token = createSession(sessionUser);
+    return res.status(201).json({ ok: true, token, user: sessionUser });
+  } catch (err) {
+    if (err && err.code === 'DUPLICATE_EMAIL') {
+      return res.status(409).json({ error: err.message });
+    }
+    if (err && err.code === 'VALIDATION') {
+      return res.status(400).json({ error: err.message });
+    }
+    return next(err);
+  }
+});
+
+app.post('/api/auth/register', async (req, res, next) => {
+  try {
+    const { fullName, email, designation, password } = req.body || {};
+    if (!fullName || !String(fullName).trim()) {
+      return res.status(400).json({ error: 'Full name is required' });
+    }
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      return res.status(400).json({ error: 'A valid email address is required' });
+    }
+    if (!password || String(password).length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    }
+    if (hasEnvAdmin() && cleanEmail === ADMIN_EMAIL) {
+      return res.status(409).json({ error: 'An account with this email already exists' });
+    }
+    const created = await storage.createUserAccount({
+      fullName,
+      email: cleanEmail,
+      designation,
+      password,
+      role: 'staff',
+      status: 'pending'
+    });
+    return res.status(201).json({
+      ok: true,
+      pendingApproval: true,
+      user: created,
+      message: 'Account created successfully. Please wait for Admin approval before signing in.'
+    });
+  } catch (err) {
+    if (err && err.code === 'DUPLICATE_EMAIL') {
+      return res.status(409).json({ error: err.message });
+    }
+    if (err && err.code === 'VALIDATION') {
+      return res.status(400).json({ error: err.message });
+    }
+    return next(err);
+  }
+});
+
+app.post('/api/auth/login', async (req, res, next) => {
+  try {
+    const { email, password } = req.body || {};
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanPassword = String(password || '');
+    if (!cleanEmail || !cleanPassword) {
+      return res.status(400).json({ error: 'Email and password are required' });
+    }
+
+    if (hasEnvAdmin() && cleanEmail === ADMIN_EMAIL) {
+      if (!safeStringEqual(cleanPassword, ADMIN_PASSWORD)) {
+        return res.status(401).json({ error: 'Invalid email or password' });
+      }
+      const envUser = {
+        id: 'env-admin',
+        fullName: 'Portal Administrator',
+        email: ADMIN_EMAIL,
+        designation: 'System Admin',
+        role: 'admin',
+        status: 'approved',
+        source: 'env'
+      };
+      const token = createSession(envUser);
+      return res.json({ ok: true, token, user: envUser });
+    }
+
+    const result = await storage.authenticateUser(cleanEmail, cleanPassword);
+    if (!result.ok) {
+      if (result.reason === 'pending') {
+        return res.status(403).json({
+          error: 'Your account is waiting for Admin approval.',
+          code: 'PENDING_APPROVAL'
+        });
+      }
+      if (result.reason === 'rejected') {
+        return res.status(403).json({
+          error: 'Your account request was rejected by the Admin.',
+          code: 'REJECTED'
+        });
+      }
+      return res.status(401).json({ error: 'Invalid email or password' });
+    }
+
+    const sessionUser = { ...result.user, source: 'db' };
+    const token = createSession(sessionUser);
+    return res.json({ ok: true, token, user: sessionUser });
+  } catch (err) {
+    return next(err);
+  }
 });
 
 app.post('/api/login', (req, res) => {
   if (!APP_PASSWORD) {
-    return res.json({ ok: true, authRequired: false });
+    return res.status(400).json({ error: 'Please sign in with your email and password.' });
   }
   const password = String((req.body && req.body.password) || '');
-  if (password !== APP_PASSWORD) {
+  if (!safeStringEqual(password, APP_PASSWORD)) {
     return res.status(401).json({ error: 'Incorrect staff password' });
   }
-  const token = crypto.randomBytes(24).toString('hex');
-  activeTokens.add(token);
-  return res.json({ ok: true, token, authRequired: true });
+  const user = {
+    id: 'staff-password',
+    fullName: 'Staff User',
+    email: '',
+    designation: 'Staff',
+    role: 'staff',
+    status: 'approved',
+    source: 'env'
+  };
+  const token = createSession(user);
+  return res.json({ ok: true, token, authRequired: true, user });
+});
+
+app.get('/api/auth/me', requireAuth, (req, res) => {
+  res.json({ ok: true, user: req.user });
+});
+
+app.post('/api/auth/logout', requireAuth, (req, res) => {
+  activeSessions.delete(req.authToken);
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/users', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const users = await storage.listUsers();
+    const counts = {
+      total: users.length,
+      pending: users.filter((u) => u.status === 'pending').length,
+      approved: users.filter((u) => u.status === 'approved').length,
+      rejected: users.filter((u) => u.status === 'rejected').length
+    };
+    res.json({ ok: true, users, counts });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/admin/users/:id/approve', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const updated = await storage.updateUserStatus(req.params.id, 'approved');
+    if (!updated) {
+      return res.status(404).json({ error: 'User account not found' });
+    }
+    return res.json({ ok: true, user: updated });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/admin/users/:id/reject', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    if (req.user.id === req.params.id) {
+      return res.status(400).json({ error: 'You cannot reject your own active admin account' });
+    }
+    const updated = await storage.updateUserStatus(req.params.id, 'rejected');
+    if (!updated) {
+      return res.status(404).json({ error: 'User account not found' });
+    }
+    invalidateUserSessions(req.params.id);
+    return res.json({ ok: true, user: updated });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.delete('/api/admin/users/:id', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    if (req.user.id === req.params.id) {
+      return res.status(400).json({ error: 'You cannot delete your own active admin account' });
+    }
+    const deleted = await storage.deleteUser(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'User account not found' });
+    }
+    invalidateUserSessions(req.params.id);
+    return res.json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
 });
 
 app.get('/api/schema', requireAuth, (req, res) => {
