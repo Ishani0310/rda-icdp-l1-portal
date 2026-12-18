@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=7" />
+  <link rel="stylesheet" href="/styles.css?v=10" />
 </head>
 
 <body>
@@ -191,6 +191,11 @@
             <span class="side-nav-icon">📊</span>
             <span>Dashboard</span>
           </button>
+          <button id="nav-notif-btn" type="button" class="side-nav-item">
+            <span class="side-nav-icon">🔔</span>
+            <span>Notifications</span>
+            <span id="side-notif-badge" class="side-badge hidden">0</span>
+          </button>
           <button id="nav-contracts-btn" type="button" class="side-nav-item">
             <span class="side-nav-icon">📁</span>
             <span>All Contracts</span>
@@ -259,6 +264,10 @@
                 aria-expanded="false">☰ Menu</button>
               <span class="contract-pill" id="header-contract-no">All Contracts</span>
             </div>
+            <button id="header-notif-btn" type="button" class="notif-bell-btn" aria-label="Open notifications">
+              <span>🔔</span>
+              <span id="header-notif-badge" class="notif-bell-count hidden">0</span>
+            </button>
           </div>
           <h1 class="project-title" id="header-project-title">L1 Responsiveness Check Portal</h1>
           <p class="road-subtitle" id="header-road-title">
@@ -275,16 +284,23 @@
         <section id="view-dashboard" class="view-section hidden">
           <div class="dash-banner">
             <div class="dash-banner-text">
-              <div class="dash-banner-eyebrow">RDA · ICDP OVERVIEW</div>
+              <div class="dash-banner-badges">
+                <span class="dash-banner-eyebrow">RDA · ICDP OVERVIEW</span>
+                <span class="dash-banner-sector">🛣️ Roads · 🌉 Bridges · 🛤️ Highways</span>
+              </div>
               <h2 id="dash-welcome-title">Welcome back</h2>
               <p id="dash-welcome-sub">Live overview of L1 tender responsiveness across all Contract Numbers.</p>
             </div>
             <div class="dash-banner-actions">
+              <button id="dash-notif-btn" type="button" class="btn btn-ghost notif-banner-btn" aria-label="Open notifications">
+                🔔 Notifications
+                <span id="dash-notif-badge" class="notif-inline-badge hidden">0</span>
+              </button>
               <button id="dash-pending-users-alert" type="button" class="btn btn-amber hidden">
                 ⏳ <span id="dash-pending-users-count">0</span> Pending Approval
               </button>
-              <button id="dash-all-contracts-btn" type="button" class="btn btn-secondary">📁 All Contracts</button>
-              <button id="dash-new-contract-btn" type="button" class="btn btn-primary">+ Add New Contract</button>
+              <button id="dash-all-contracts-btn" type="button" class="btn btn-ghost">📁 All Contracts</button>
+              <button id="dash-new-contract-btn" type="button" class="btn dash-btn-cta">+ Add New Contract</button>
             </div>
           </div>
 
@@ -292,7 +308,7 @@
             <div class="dash-kpi-card dash-kpi-blue">
               <div class="dash-kpi-top">
                 <span class="dash-kpi-label">Total Contract Numbers</span>
-                <span class="dash-kpi-icon">📁</span>
+                <span class="dash-kpi-icon-box dash-icon-blue">📁</span>
               </div>
               <div class="dash-kpi-value" id="dash-kpi-contracts">0</div>
               <div class="dash-kpi-foot">Active L1 evaluation tenders</div>
@@ -301,7 +317,7 @@
             <div class="dash-kpi-card dash-kpi-indigo">
               <div class="dash-kpi-top">
                 <span class="dash-kpi-label">Contractor Submissions</span>
-                <span class="dash-kpi-icon">📋</span>
+                <span class="dash-kpi-icon-box dash-icon-indigo">📋</span>
               </div>
               <div class="dash-kpi-value" id="dash-kpi-submissions">0</div>
               <div class="dash-kpi-foot">Total evaluated bidder entries</div>
@@ -310,7 +326,7 @@
             <div class="dash-kpi-card dash-kpi-green">
               <div class="dash-kpi-top">
                 <span class="dash-kpi-label">Responsive Bids</span>
-                <span class="dash-kpi-icon">✅</span>
+                <span class="dash-kpi-icon-box dash-icon-green">✅</span>
               </div>
               <div class="dash-kpi-value" id="dash-kpi-responsive">0</div>
               <div class="dash-kpi-foot" id="dash-kpi-responsive-rate">0% pass rate</div>
@@ -319,81 +335,88 @@
             <div class="dash-kpi-card dash-kpi-amber">
               <div class="dash-kpi-top">
                 <span class="dash-kpi-label">Saved CIDA Profiles</span>
-                <span class="dash-kpi-icon">🏢</span>
+                <span class="dash-kpi-icon-box dash-icon-amber">🏢</span>
               </div>
               <div class="dash-kpi-value" id="dash-kpi-profiles">0</div>
               <div class="dash-kpi-foot">Ready for auto-fill across tenders</div>
             </div>
           </div>
 
-          <div class="dash-main-grid">
-            <div class="panel dash-contracts-panel">
-              <div class="panel-header">
+          <div class="dash-top-panels">
+            <div class="panel dash-panel-clean">
+              <div class="dash-panel-head">
                 <div>
-                  <h3>Contract Numbers Summary</h3>
-                  <p class="muted">Compare bidder counts, Engineer's Estimate, and Rank 1 lowest bid per contract.</p>
+                  <h3>Qualification Breakdown</h3>
+                  <p class="muted">Overall responsiveness status across all submissions.</p>
                 </div>
-                <div class="toolbar">
-                  <input id="dash-contracts-search" type="search" class="search-input"
-                    placeholder="Filter contracts..." />
+                <span class="pill pill-pass" id="dash-pass-badge">0% Pass</span>
+              </div>
+              <div class="dash-bar-track" aria-label="Qualification distribution">
+                <div id="dash-bar-responsive" class="dash-bar-seg dash-seg-pass" style="width: 0%"></div>
+                <div id="dash-bar-nonresponsive" class="dash-bar-seg dash-seg-fail" style="width: 0%"></div>
+                <div id="dash-bar-pending" class="dash-bar-seg dash-seg-pending" style="width: 0%"></div>
+              </div>
+              <div class="dash-legend-list">
+                <div class="dash-legend-row dash-legend-pass">
+                  <span><span class="dash-dot dash-seg-pass"></span> Responsive</span>
+                  <strong id="dash-leg-responsive">0</strong>
                 </div>
-              </div>
-
-              <div id="dash-contracts-empty" class="empty-state hidden">
-                <h3>No Contract Numbers yet</h3>
-                <p>Click <strong>+ Add New Contract</strong> above to create your first Contract Number.</p>
-              </div>
-
-              <div id="dash-contracts-table-wrap" class="table-wrap">
-                <table class="data-table">
-                  <thead>
-                    <tr>
-                      <th>Contract No.</th>
-                      <th>Project</th>
-                      <th>Bidders</th>
-                      <th>Engineer Estimate (Sub 1)</th>
-                      <th>Lowest Evaluated Bid</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody id="dash-contracts-tbody"></tbody>
-                </table>
+                <div class="dash-legend-row dash-legend-fail">
+                  <span><span class="dash-dot dash-seg-fail"></span> Non-Responsive</span>
+                  <strong id="dash-leg-nonresponsive">0</strong>
+                </div>
+                <div class="dash-legend-row dash-legend-pending">
+                  <span><span class="dash-dot dash-seg-pending"></span> Pending Review</span>
+                  <strong id="dash-leg-pending">0</strong>
+                </div>
               </div>
             </div>
 
-            <div class="dash-side-stack">
-              <div class="panel">
-                <h3>Qualification Breakdown</h3>
-                <p class="muted">Overall responsiveness status across all submissions.</p>
-                <div class="dash-bar-track" aria-label="Qualification distribution">
-                  <div id="dash-bar-responsive" class="dash-bar-seg dash-seg-pass" style="width: 0%"></div>
-                  <div id="dash-bar-nonresponsive" class="dash-bar-seg dash-seg-fail" style="width: 0%"></div>
-                  <div id="dash-bar-pending" class="dash-bar-seg dash-seg-pending" style="width: 0%"></div>
-                </div>
-                <div class="dash-legend-list">
-                  <div class="dash-legend-row">
-                    <span><span class="dash-dot dash-seg-pass"></span> Responsive</span>
-                    <strong id="dash-leg-responsive">0</strong>
-                  </div>
-                  <div class="dash-legend-row">
-                    <span><span class="dash-dot dash-seg-fail"></span> Non-Responsive</span>
-                    <strong id="dash-leg-nonresponsive">0</strong>
-                  </div>
-                  <div class="dash-legend-row">
-                    <span><span class="dash-dot dash-seg-pending"></span> Pending Review</span>
-                    <strong id="dash-leg-pending">0</strong>
-                  </div>
+            <div class="panel dash-panel-clean">
+              <div class="dash-panel-head">
+                <div>
+                  <h3>Recent Contractor Entries</h3>
+                  <p class="muted">Latest bidders added or updated across contracts.</p>
                 </div>
               </div>
+              <div id="dash-recent-empty" class="empty-state hidden" style="padding: 20px 10px;">
+                <p>No contractor entries recorded yet.</p>
+              </div>
+              <div id="dash-recent-list" class="dash-recent-list"></div>
+            </div>
+          </div>
 
-              <div class="panel">
-                <h3>Recent Contractor Entries</h3>
-                <p class="muted">Latest bidders added or updated across contracts.</p>
-                <div id="dash-recent-empty" class="empty-state hidden" style="padding: 20px 10px;">
-                  <p>No contractor entries recorded yet.</p>
-                </div>
-                <div id="dash-recent-list" class="dash-recent-list"></div>
+          <div class="panel dash-contracts-panel">
+            <div class="panel-header">
+              <div>
+                <h3>Contract Numbers Summary</h3>
+                <p class="muted">Compare bidder counts, Engineer's Estimate, and Rank 1 lowest bid per contract.</p>
               </div>
+              <div class="toolbar">
+                <input id="dash-contracts-search" type="search" class="search-input"
+                  placeholder="Filter contracts..." />
+              </div>
+            </div>
+
+            <div id="dash-contracts-empty" class="empty-state hidden">
+              <h3>No Contract Numbers yet</h3>
+              <p>Click <strong>+ Add New Contract</strong> above to create your first Contract Number.</p>
+            </div>
+
+            <div id="dash-contracts-table-wrap" class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Contract No.</th>
+                    <th>Project</th>
+                    <th>Bidders</th>
+                    <th>Engineer Estimate (Sub 1)</th>
+                    <th>Lowest Evaluated Bid</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="dash-contracts-tbody"></tbody>
+              </table>
             </div>
           </div>
         </section>
@@ -603,10 +626,34 @@
         </section>
       </main>
     </div>
+
+    <!-- Slide-Over Notification Center -->
+    <div id="notif-backdrop" class="notif-backdrop hidden no-print"></div>
+    <aside id="notif-drawer" class="notif-drawer hidden no-print" aria-label="Notifications Center">
+      <div class="notif-drawer-head">
+        <div>
+          <h3>Notifications <span id="notif-unread-pill" class="pill pill-warn hidden">0 new</span></h3>
+          <p class="muted">Account requests, CIDA alerts, and recent evaluation updates.</p>
+        </div>
+        <button id="notif-close-btn" type="button" class="btn btn-sm btn-secondary" aria-label="Close notifications">✕</button>
+      </div>
+      <div class="notif-drawer-toolbar">
+        <div class="notif-filter-tabs">
+          <button type="button" class="btn btn-sm btn-primary" data-notif-filter="all">All</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-notif-filter="unread">Unread</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-notif-filter="alert">Alerts</button>
+        </div>
+        <button id="notif-mark-all-btn" type="button" class="btn btn-sm btn-link">Mark all read</button>
+      </div>
+      <div id="notif-list" class="notif-list"></div>
+      <div id="notif-empty" class="empty-state hidden">
+        <p>You're all caught up — no notifications to display.</p>
+      </div>
+    </aside>
   </div>
 
   <script src="/l1-schema.js?v=3"></script>
-  <script src="/app.js?v=4"></script>
+  <script src="/app.js?v=8"></script>
 </body>
 
 </html>

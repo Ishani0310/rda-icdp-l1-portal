@@ -363,6 +363,16 @@ app.get('/api/dashboard', requireAuth, async (req, res, next) => {
   }
 });
 
+app.get('/api/notifications', requireAuth, async (req, res, next) => {
+  try {
+    const isAdmin = Boolean(req.user && req.user.role === 'admin');
+    const notifications = await storage.getNotifications({ isAdmin });
+    res.json({ ok: true, notifications });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // CIDA Profile Lookup (Auto-fill non-changing company details across contracts)
 app.get('/api/contractors/cida-profiles', requireAuth, async (req, res) => {
   try {

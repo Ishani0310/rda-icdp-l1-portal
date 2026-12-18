@@ -455,9 +455,13 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
     const pendingLoginJson = await pendingLogin.json();
     assert.equal(pendingLoginJson.code, 'PENDING_APPROVAL');
 
-    // 4. Admin sees pending user and approves
+    // 4. Admin sees pending user in list and notifications, then approves
     const listRes = await fetch(`${base}/api/admin/users`, { headers: adminHeaders }).then((r) => r.json());
     assert.equal(listRes.counts.pending, 1);
+
+    const adminNotifs = await fetch(`${base}/api/notifications`, { headers: adminHeaders }).then((r) => r.json());
+    assert.equal(adminNotifs.ok, true);
+    assert.equal(adminNotifs.notifications.some((n) => n.category === 'approval' && n.id === `approval:${staffId}`), true);
 
     const approveRes = await fetch(`${base}/api/admin/users/${staffId}/approve`, {
       method: 'POST',

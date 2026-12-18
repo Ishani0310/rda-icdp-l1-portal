@@ -15,6 +15,10 @@
     setupRequired: false,
     user: null,
     dashboard: null,
+    notifications: [],
+    notifFilter: 'all',
+    knownNotifIds: new Set(),
+    notifTimer: null,
     adminUsers: [],
     userFilter: 'all',
     contracts: [],
@@ -85,6 +89,19 @@
     navLogoutBtn: document.getElementById('nav-logout-btn'),
 
     navDashboardBtn: document.getElementById('nav-dashboard-btn'),
+    navNotifBtn: document.getElementById('nav-notif-btn'),
+    sideNotifBadge: document.getElementById('side-notif-badge'),
+    headerNotifBtn: document.getElementById('header-notif-btn'),
+    headerNotifBadge: document.getElementById('header-notif-badge'),
+    dashNotifBtn: document.getElementById('dash-notif-btn'),
+    dashNotifBadge: document.getElementById('dash-notif-badge'),
+    notifBackdrop: document.getElementById('notif-backdrop'),
+    notifDrawer: document.getElementById('notif-drawer'),
+    notifCloseBtn: document.getElementById('notif-close-btn'),
+    notifUnreadPill: document.getElementById('notif-unread-pill'),
+    notifMarkAllBtn: document.getElementById('notif-mark-all-btn'),
+    notifList: document.getElementById('notif-list'),
+    notifEmpty: document.getElementById('notif-empty'),
     navContractsBtn: document.getElementById('nav-contracts-btn'),
     navListBtn: document.getElementById('nav-list-btn'),
     navSettingsBtn: document.getElementById('nav-settings-btn'),
@@ -120,6 +137,7 @@
     dashLegResponsive: document.getElementById('dash-leg-responsive'),
     dashLegNonresponsive: document.getElementById('dash-leg-nonresponsive'),
     dashLegPending: document.getElementById('dash-leg-pending'),
+    dashPassBadge: document.getElementById('dash-pass-badge'),
     dashRecentEmpty: document.getElementById('dash-recent-empty'),
     dashRecentList: document.getElementById('dash-recent-list'),
 
@@ -226,6 +244,8 @@
     }
     const res = await fetch(url, Object.assign({}, options, { headers }));
     if (res.status === 401) {
+      stopNotifPolling();
+      closeNotifDrawer();
       state.token = '';
       state.user = null;
       localStorage.removeItem('l1_portal_token');
@@ -396,6 +416,7 @@
   }
 
   function switchView(viewName, options = {}) {
+    els.appShell.classList.toggle('dashboard-active', viewName === 'dashboard');
     els.viewDashboard.classList.toggle('hidden', viewName !== 'dashboard');
     els.viewContracts.classList.toggle('hidden', viewName !== 'contracts');
     els.viewList.classList.toggle('hidden', viewName !== 'list');
@@ -1435,6 +1456,9 @@
     els.dashLegResponsive.textContent = `${resp} (${subs > 0 ? Math.round(respBarPct) : 0}%)`;
     els.dashLegNonresponsive.textContent = `${nonResp} (${subs > 0 ? Math.round(nonRespBarPct) : 0}%)`;
     els.dashLegPending.textContent = `${pend} (${subs > 0 ? Math.round(pendBarPct) : 0}%)`;
+    if (els.dashPassBadge) {
+      els.dashPassBadge.textContent = subs > 0 ? `${passPct}% Pass` : 'No Bids';
+    }
 
     const q = (els.dashContractsSearch.value || '').trim().toLowerCase();
     const contractsList = (data.contractsSummary || []).filter((c) => {
@@ -1499,12 +1523,12 @@
           const bidStr = r.subTotal1 !== null && r.subTotal1 !== undefined ? `Rs. ${formatNumber(r.subTotal1)}` : '—';
           return `
             <button type="button" class="dash-recent-item" data-recent-contract-id="${escapeHtml(r.contractId)}" data-recent-id="${escapeHtml(r.id)}">
-              <div class="dash-recent-main">
+              <div class="dash-recent-head">
                 <div class="dash-recent-name">${escapeHtml(r.bidderName)}</div>
-                <div class="dash-recent-meta">${escapeHtml(r.contractNumber)} · ${escapeHtml(r.cidaRegNo || 'No CIDA')}${r.grade ? ` (${escapeHtml(r.grade)})` : ''}</div>
-              </div>
-              <div class="dash-recent-right">
                 <span class="status-pill ${statusCls}">${escapeHtml(r.qualification)}</span>
+              </div>
+              <div class="dash-recent-foot">
+                <div class="dash-recent-meta">${escapeHtml(r.contractNumber)} · ${escapeHtml(r.cidaRegNo || 'No CIDA')}${r.grade ? ` (${escapeHtml(r.grade)})` : ''}</div>
                 <div class="dash-recent-bid">${bidStr}</div>
               </div>
             </button>
@@ -1520,6 +1544,181 @@
     switchView('dashboard', options);
     renderDashboard();
     await loadDashboard();
+  }
+
+  function getReadNotifKey() {
+    return `l1_read_notifs_${state.user ? state.user.id : 'anon'}`;
+  }
+
+  function getReadNotifSet() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(getReadNotifKey()) || '[]');
+      return new Set(Array.isArray(raw) ? raw : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function saveReadNotifSet(set) {
+    try {
+      localStorage.setItem(getReadNotifKey(), JSON.stringify(Array.from(set).slice(-200)));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  function formatRelativeTime(ts) {
+    if (!ts) return '';
+    const diffMs = Date.now() - new Date(ts).getTime();
+    if (Number.isNaN(diffMs) || diffMs < 0) return '';
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `${days}d ago`;
+    return new Date(ts).toLocaleDateString();
+  }
+
+  function updateNotifBadges() {
+    const readSet = getReadNotifSet();
+    const unread = (state.notifications || []).filter((n) => !readSet.has(n.id)).length;
+    const text = unread > 99 ? '99+' : String(unread);
+
+    [els.sideNotifBadge, els.headerNotifBadge, els.dashNotifBadge].forEach((badge) => {
+      if (!badge) return;
+      badge.textContent = text;
+      badge.classList.toggle('hidden', unread === 0);
+    });
+    if (els.notifUnreadPill) {
+      els.notifUnreadPill.textContent = `${unread} new`;
+      els.notifUnreadPill.classList.toggle('hidden', unread === 0);
+    }
+  }
+
+  function renderNotifications() {
+    const readSet = getReadNotifSet();
+    document.querySelectorAll('[data-notif-filter]').forEach((btn) => {
+      const isActive = btn.dataset.notifFilter === state.notifFilter;
+      btn.classList.toggle('btn-primary', isActive);
+      btn.classList.toggle('btn-secondary', !isActive);
+    });
+
+    const filtered = (state.notifications || []).filter((n) => {
+      if (state.notifFilter === 'unread') return !readSet.has(n.id);
+      if (state.notifFilter === 'alert') return n.category === 'alert' || n.category === 'approval';
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      els.notifList.classList.add('hidden');
+      els.notifEmpty.classList.remove('hidden');
+      els.notifList.innerHTML = '';
+      return;
+    }
+
+    els.notifList.classList.remove('hidden');
+    els.notifEmpty.classList.add('hidden');
+
+    els.notifList.innerHTML = filtered
+      .map((n) => {
+        const isUnread = !readSet.has(n.id);
+        const icon = n.category === 'approval' ? '⏳' : n.category === 'alert' ? '⚠️' : '📋';
+        const sevCls = n.severity === 'high' ? 'sev-high' : n.severity === 'medium' ? 'sev-medium' : 'sev-info';
+        const timeStr = formatRelativeTime(n.timestamp);
+        return `
+          <button type="button" class="notif-item ${isUnread ? 'unread' : ''}" data-notif-id="${escapeHtml(n.id)}">
+            <span class="notif-item-icon ${sevCls}">${icon}</span>
+            <div class="notif-item-body">
+              <div class="notif-item-top">
+                <span class="notif-item-title">${escapeHtml(n.title)}</span>
+                ${isUnread ? '<span class="notif-unread-dot" aria-label="Unread"></span>' : ''}
+              </div>
+              <div class="notif-item-msg">${escapeHtml(n.message)}</div>
+              ${timeStr ? `<div class="notif-item-time">${escapeHtml(timeStr)}</div>` : ''}
+            </div>
+          </button>
+        `;
+      })
+      .join('');
+  }
+
+  async function loadNotifications(silent = true) {
+    if (!state.token) return;
+    try {
+      const res = await api('/api/notifications');
+      const list = res.notifications || [];
+      if (silent && state.knownNotifIds.size > 0) {
+        const newApproval = list.find((n) => n.category === 'approval' && !state.knownNotifIds.has(n.id));
+        if (newApproval) {
+          showToast(`🔔 ${newApproval.title}: ${newApproval.message}`);
+        }
+      }
+      state.notifications = list;
+      state.knownNotifIds = new Set(list.map((n) => n.id));
+      updateNotifBadges();
+      if (!els.notifDrawer.classList.contains('hidden')) {
+        renderNotifications();
+      }
+    } catch {
+      // background fetch failures are non-fatal
+    }
+  }
+
+  function openNotifDrawer() {
+    closeSidebar();
+    els.notifBackdrop.classList.remove('hidden');
+    els.notifDrawer.classList.remove('hidden');
+    renderNotifications();
+    loadNotifications(true);
+  }
+
+  function closeNotifDrawer() {
+    els.notifBackdrop.classList.add('hidden');
+    els.notifDrawer.classList.add('hidden');
+  }
+
+  function stopNotifPolling() {
+    if (state.notifTimer) {
+      clearInterval(state.notifTimer);
+      state.notifTimer = null;
+    }
+  }
+
+  function startNotifPolling() {
+    stopNotifPolling();
+    state.notifTimer = setInterval(() => {
+      if (state.token) loadNotifications(true);
+    }, 30000);
+  }
+
+  async function handleNotifClick(notifId) {
+    const item = (state.notifications || []).find((n) => n.id === notifId);
+    if (!item) return;
+
+    const readSet = getReadNotifSet();
+    readSet.add(item.id);
+    saveReadNotifSet(readSet);
+    updateNotifBadges();
+    renderNotifications();
+
+    if (!confirmDiscardIfDirty()) return;
+    closeNotifDrawer();
+
+    const act = item.action || {};
+    if (act.type === 'users') {
+      await openUsersView();
+    } else if (act.type === 'contract' && act.contractId) {
+      await openContractList(act.contractId);
+    } else if (act.type === 'settings' && act.contractId) {
+      state.activeContractId = act.contractId;
+      state.activeContract = state.contracts.find((c) => c.id === act.contractId) || null;
+      openSettings(act.contractId);
+    } else if (act.type === 'contractor' && act.contractId && act.contractorId) {
+      await loadContractWorkspace(act.contractId);
+      openSummary(act.contractorId);
+    }
   }
 
   async function openUsersView(options = {}) {
@@ -1641,16 +1840,18 @@
       return;
     }
 
-    switchView('contracts', { replace: true });
+    await openDashboard({ replace: true });
   }
 
-  async function enterAuthenticatedApp() {
+  async function enterAuthenticatedApp(forceDashboard = false) {
     showApp();
     await loadContracts();
     if (state.user && state.user.role === 'admin') {
       loadAdminUsers(false);
     }
-    if (!window.location.hash) {
+    loadNotifications(false);
+    startNotifPolling();
+    if (forceDashboard || !window.location.hash) {
       pushRoute('dashboard', true);
     }
     await applyRouteFromHash();
@@ -1708,7 +1909,7 @@
       state.setupRequired = false;
       localStorage.setItem('l1_portal_token', state.token);
       els.setupAdminForm.reset();
-      await enterAuthenticatedApp();
+      await enterAuthenticatedApp(true);
       showToast('Admin account created.');
     } catch (err) {
       els.setupError.textContent = err.message;
@@ -1734,7 +1935,7 @@
       state.user = json.user;
       localStorage.setItem('l1_portal_token', state.token);
       els.loginPassword.value = '';
-      await enterAuthenticatedApp();
+      await enterAuthenticatedApp(true);
     } catch (err) {
       els.loginError.textContent = err.message;
       els.loginError.classList.remove('hidden');
@@ -1778,8 +1979,9 @@
   els.sidebarBackdrop.addEventListener('click', closeSidebar);
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && els.leftSidebar.classList.contains('open')) {
-      closeSidebar();
+    if (e.key === 'Escape') {
+      if (els.leftSidebar.classList.contains('open')) closeSidebar();
+      if (!els.notifDrawer.classList.contains('hidden')) closeNotifDrawer();
     }
   });
 
@@ -1808,15 +2010,48 @@
         headers: { Authorization: `Bearer ${state.token}` }
       }).catch(() => {});
     }
+    stopNotifPolling();
     state.token = '';
     state.user = null;
+    state.notifications = [];
+    state.knownNotifIds = new Set();
     state.adminUsers = [];
     state.contracts = [];
     state.activeContractId = null;
     state.activeContract = null;
     localStorage.removeItem('l1_portal_token');
+    window.history.replaceState(null, '', window.location.pathname || '/');
+    closeNotifDrawer();
     closeSidebar();
     await refreshAuthStatusAndShowLogin();
+  });
+
+  els.navNotifBtn.addEventListener('click', openNotifDrawer);
+  els.headerNotifBtn.addEventListener('click', openNotifDrawer);
+  els.dashNotifBtn.addEventListener('click', openNotifDrawer);
+  els.notifCloseBtn.addEventListener('click', closeNotifDrawer);
+  els.notifBackdrop.addEventListener('click', closeNotifDrawer);
+
+  document.querySelectorAll('[data-notif-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.notifFilter = btn.dataset.notifFilter || 'all';
+      renderNotifications();
+    });
+  });
+
+  els.notifMarkAllBtn.addEventListener('click', () => {
+    const readSet = getReadNotifSet();
+    (state.notifications || []).forEach((n) => readSet.add(n.id));
+    saveReadNotifSet(readSet);
+    updateNotifBadges();
+    renderNotifications();
+    showToast('All notifications marked as read.');
+  });
+
+  els.notifList.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-notif-id]');
+    if (!btn) return;
+    await handleNotifClick(btn.dataset.notifId);
   });
 
   els.navUsersBtn.addEventListener('click', async () => {
