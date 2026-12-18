@@ -48,12 +48,48 @@ function startTestServer(port, dataDir, extraEnv = {}) {
   });
 }
 
-test('L1Schema computes Working Capital, Liquid Asset, Sub Total 1, and Percentage Change accurately', () => {
+test('L1Schema.toNum parses formatted numbers and handles invalid/empty inputs', () => {
+  assert.equal(L1Schema.toNum('1,234,567.89'), 1234567.89);
+  assert.equal(L1Schema.toNum('  500  '), 500);
+  assert.equal(L1Schema.toNum(0), 0);
+  assert.equal(L1Schema.toNum(''), null);
+  assert.equal(L1Schema.toNum(null), null);
+  assert.equal(L1Schema.toNum(undefined), null);
+  assert.equal(L1Schema.toNum('not-a-number'), null);
+});
+
+test('L1Schema.getFieldRequirementDisplay and evaluateFieldStatus handle dynamic & static requirements', () => {
   const cfg = {
     requirements: {
-      engineerEstimateSubTotal1: 500000000
+      specialty: 'Highways',
+      keyActivityAsphalt: 82700,
+      liquidAssetAvailable: 395
     }
   };
+
+  const asphaltField = L1Schema.SECTIONS[2].fields.find((f) => f.key === 'keyActivityAsphalt');
+  assert.equal(L1Schema.getFieldRequirementDisplay(asphaltField, cfg), '82,700.00 m²/year');
+  assert.equal(L1Schema.evaluateFieldStatus(asphaltField, 90000, cfg), 'pass');
+  assert.equal(L1Schema.evaluateFieldStatus(asphaltField, 50000, cfg), 'fail');
+  assert.equal(L1Schema.evaluateFieldStatus(asphaltField, '', cfg), 'empty');
+
+  const specialtyField = L1Schema.SECTIONS[0].fields.find((f) => f.key === 'specialty');
+  assert.equal(L1Schema.getFieldRequirementDisplay(specialtyField, cfg), 'Highways');
+  assert.equal(L1Schema.evaluateFieldStatus(specialtyField, 'highways', cfg), 'pass');
+  assert.equal(L1Schema.evaluateFieldStatus(specialtyField, 'Bridges', cfg), 'warn');
+
+  const netWorthField = L1Schema.SECTIONS[3].fields.find((f) => f.key === 'avgNetWorth');
+  assert.equal(L1Schema.evaluateFieldStatus(netWorthField, 10, cfg), 'pass');
+  assert.equal(L1Schema.evaluateFieldStatus(netWorthField, -5, cfg), 'fail');
+
+  const formOfBidField = L1Schema.SECTIONS[1].fields.find((f) => f.key === 'formOfBid');
+  assert.equal(L1Schema.evaluateFieldStatus(formOfBidField, 'Submitted', cfg), 'pass');
+  assert.equal(L1Schema.evaluateFieldStatus(formOfBidField, 'Not Submitted', cfg), 'warn');
+});
+
+test('L1Schema.computeDerivedFields handles full calculations, negative WC, and partial inputs', () => {
+  const cfg = { requirements: { engineerEstimateSubTotal1: 500000000 } };
+
   const derived = L1Schema.computeDerivedFields(
     {
       currentAssets2025: 400000000,
@@ -79,63 +115,141 @@ test('L1Schema computes Working Capital, Liquid Asset, Sub Total 1, and Percenta
   assert.equal(derived.totalBidAfterDiscount, 600000000);
   assert.equal(derived.subTotal1, 550000000);
   assert.equal(derived.percentageChange, 10);
+
+  const negativeWc = L1Schema.computeDerivedFields(
+    {
+      currentAssets2025: 100000000,
+      currentLiabilities2025: 150000000,
+      lineOfCredit: 50000000
+    },
+    cfg
+  );
+  assert.equal(negativeWc.workingCapital, -50000000);
+  assert.equal(negativeWc.lineOfCreditConsidered, 0);
+  assert.equal(negativeWc.liquidAssetAvailable, -50);
+
+  const blank = L1Schema.computeDerivedFields({}, {});
+  assert.equal(blank.workingCapital, null);
+  assert.equal(blank.liquidAssetAvailable, null);
+  assert.equal(blank.subTotal1, null);
+  assert.equal(blank.percentageChange, null);
 });
 
-test('Multi-contract API endpoints isolate contractors and calculate ranks per Contract Number', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l1-portal-test-'));
-  const port = 3499;
+test('L1Schema.assignRanks ranks only responsive contractors with positive Sub Total 1', () => {
+  const cfg = { requirements: { engineerEstimateSubTotal1: 1000 } };
+  const ranked = L1Schema.assignRanks(
+    [
+      { id: '1', bidderName: 'Non-Resp Cheap', arithmeticalBidPrice: 500, qualification: 'Non-Responsive' },
+      { id: '2', bidderName: 'Resp Higher', arithmeticalBidPrice: 1200, qualification: 'Responsive' },
+      { id: '3', bidderName: 'Resp Lowest', arithmeticalBidPrice: 900, qualification: 'Responsive' },
+      { id: '4', bidderName: 'Pending No Price', qualification: 'Pending' }
+    ],
+    cfg
+  );
+
+  assert.equal(ranked.find((x) => x.id === '1').rank, null);
+  assert.equal(ranked.find((x) => x.id === '2').rank, 2);
+  assert.equal(ranked.find((x) => x.id === '3').rank, 1);
+  assert.equal(ranked.find((x) => x.id === '4').rank, null);
+});
+
+test('Full Contract & Contractor CRUD, validation, comments/flags, cascading delete, and static routes', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l1-portal-full-'));
+  const port = 3497;
   const proc = await startTestServer(port, tmpDir);
   const base = `http://127.0.0.1:${port}`;
 
   try {
+    // Health & Schema
     const health = await fetch(`${base}/api/health`).then((r) => r.json());
     assert.equal(health.ok, true);
+    const schema = await fetch(`${base}/api/schema`).then((r) => r.json());
+    assert.equal(schema.sections.length, 7);
+    assert.equal(schema.sections[0].fields[0].key, 'cidaRegNo');
+    assert.equal(schema.sections[1].fields[0].label, 'Bid Security Bank');
 
-    const c1 = await fetch(`${base}/api/contracts`, {
+    // Contract validation & creation
+    const missingNum = await fetch(`${base}/api/contracts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project: 'No Contract No' })
+    });
+    assert.equal(missingNum.status, 400);
+
+    const c1Res = await fetch(`${base}/api/contracts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contractNumber: 'TEST-LOT-01',
-        project: 'Test Project 1',
+        contractNumber: 'LOT-01',
+        project: 'Road A',
         requirements: { engineerEstimateSubTotal1: 500000000 }
       })
     }).then((r) => r.json());
-    assert.equal(c1.contract.contractNumber, 'TEST-LOT-01');
+    const c1Id = c1Res.contract.id;
 
-    const c2 = await fetch(`${base}/api/contracts`, {
+    const dupContract = await fetch(`${base}/api/contracts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contractNumber: 'lot-01' })
+    });
+    assert.equal(dupContract.status, 400);
+
+    const c2Res = await fetch(`${base}/api/contracts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contractNumber: 'TEST-LOT-02',
-        project: 'Test Project 2',
+        contractNumber: 'LOT-02',
+        project: 'Road B',
         requirements: { engineerEstimateSubTotal1: 300000000 }
       })
     }).then((r) => r.json());
+    const c2Id = c2Res.contract.id;
 
-    const b1 = await fetch(`${base}/api/contracts/${c1.contract.id}/contractors`, {
+    const singleContract = await fetch(`${base}/api/contracts/${c1Id}`).then((r) => r.json());
+    assert.equal(singleContract.contract.contractNumber, 'LOT-01');
+    const missingContract = await fetch(`${base}/api/contracts/nonexistent-id`);
+    assert.equal(missingContract.status, 404);
+
+    // Contractor validation & creation
+    const missingCida = await fetch(`${base}/api/contracts/${c1Id}/contractors`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bidderName: 'Missing CIDA Co' })
+    });
+    assert.equal(missingCida.status, 400);
+
+    const missingName = await fetch(`${base}/api/contracts/${c1Id}/contractors`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cidaRegNo: 'C-999' })
+    });
+    assert.equal(missingName.status, 400);
+
+    const b1 = await fetch(`${base}/api/contracts/${c1Id}/contractors`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         cidaRegNo: 'C-101',
         bidderName: 'Contractor Alpha',
         arithmeticalBidPrice: 600000000,
-        qualification: 'Responsive'
+        qualification: 'Responsive',
+        comments: { cidaRegNo: 'Verified original' },
+        flags: { cidaRegNo: 'highlight' },
+        remarks: 'All clear'
       })
     }).then((r) => r.json());
     assert.equal(b1.contractor.cidaRegNo, 'C-101');
-    assert.equal(b1.contractor.bidderName, 'Contractor Alpha');
+    assert.equal(b1.contractor.comments.cidaRegNo, 'Verified original');
+    assert.equal(b1.contractor.flags.cidaRegNo, 'highlight');
 
-    const dupCida = await fetch(`${base}/api/contracts/${c1.contract.id}/contractors`, {
+    const dupCida = await fetch(`${base}/api/contracts/${c1Id}/contractors`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        cidaRegNo: 'c-101',
-        bidderName: 'Duplicate CIDA in Same Contract'
-      })
+      body: JSON.stringify({ cidaRegNo: 'c-101', bidderName: 'Duplicate' })
     });
     assert.equal(dupCida.status, 400);
 
-    const b2 = await fetch(`${base}/api/contracts/${c1.contract.id}/contractors`, {
+    const b2 = await fetch(`${base}/api/contracts/${c1Id}/contractors`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -145,9 +259,9 @@ test('Multi-contract API endpoints isolate contractors and calculate ranks per C
         qualification: 'Responsive'
       })
     }).then((r) => r.json());
-    assert.equal(b2.contractor.bidderName, 'Contractor Beta');
 
-    const lot2Bidder = await fetch(`${base}/api/contracts/${c2.contract.id}/contractors`, {
+    // Same CIDA allowed in LOT-02
+    const lot2B1 = await fetch(`${base}/api/contracts/${c2Id}/contractors`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -157,29 +271,74 @@ test('Multi-contract API endpoints isolate contractors and calculate ranks per C
         qualification: 'Responsive'
       })
     }).then((r) => r.json());
-    assert.equal(lot2Bidder.contractor.percentageChange, 10);
-    assert.equal(lot2Bidder.contractor.rank, 1);
+    assert.equal(lot2B1.contractor.percentageChange, 10);
+    assert.equal(lot2B1.contractor.rank, 1);
 
-    const list1 = await fetch(`${base}/api/contracts/${c1.contract.id}/contractors`).then((r) => r.json());
-    assert.equal(list1.contractors.length, 2);
-    assert.deepEqual(
-      list1.contractors.map((x) => ({ name: x.bidderName, rank: x.rank })),
-      [
-        { name: 'Contractor Alpha', rank: 2 },
-        { name: 'Contractor Beta', rank: 1 }
-      ]
-    );
+    // Get & Update contractor
+    const fetchedB1 = await fetch(`${base}/api/contracts/${c1Id}/contractors/${b1.contractor.id}`).then((r) => r.json());
+    assert.equal(fetchedB1.contractor.rank, 2);
 
-    const html = await fetch(`${base}/`).then((r) => r.text());
-    assert.equal(html.includes('left-sidebar'), true);
-    assert.equal(html.includes('nav-logout-btn'), true);
+    const updateDupCida = await fetch(`${base}/api/contracts/${c1Id}/contractors/${b2.contractor.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cidaRegNo: 'C-101', bidderName: 'Contractor Beta' })
+    });
+    assert.equal(updateDupCida.status, 400);
+
+    const updatedB2 = await fetch(`${base}/api/contracts/${c1Id}/contractors/${b2.contractor.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        cidaRegNo: 'C-102',
+        bidderName: 'Contractor Beta Updated',
+        arithmeticalBidPrice: 520000000,
+        qualification: 'Responsive'
+      })
+    }).then((r) => r.json());
+    assert.equal(updatedB2.contractor.bidderName, 'Contractor Beta Updated');
+
+    // Update contract estimate & verify contractor % change updates
+    const updatedCfg = await fetch(`${base}/api/contracts/${c1Id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contractNumber: 'LOT-01',
+        project: 'Road A Updated',
+        requirements: { engineerEstimateSubTotal1: 600000000 }
+      })
+    }).then((r) => r.json());
+    assert.equal(updatedCfg.contractors.find((x) => x.id === b1.contractor.id).percentageChange, 0);
+
+    // Contracts list counts
+    const allContracts = await fetch(`${base}/api/contracts`).then((r) => r.json());
+    assert.equal(allContracts.contracts.length, 2);
+    assert.equal(allContracts.contracts.find((x) => x.id === c1Id).contractorCount, 2);
+    assert.equal(allContracts.contracts.find((x) => x.id === c1Id).responsiveCount, 2);
+
+    // Delete contractor
+    const delB1 = await fetch(`${base}/api/contracts/${c1Id}/contractors/${b1.contractor.id}`, { method: 'DELETE' });
+    assert.equal(delB1.status, 200);
+    const afterDelB1 = await fetch(`${base}/api/contracts/${c1Id}/contractors/${b1.contractor.id}`);
+    assert.equal(afterDelB1.status, 404);
+
+    // Delete contract cascades contractors
+    const delC1 = await fetch(`${base}/api/contracts/${c1Id}`, { method: 'DELETE' });
+    assert.equal(delC1.status, 200);
+    const afterDelC1 = await fetch(`${base}/api/contracts/${c1Id}/contractors`);
+    assert.equal(afterDelC1.status, 404);
+
+    // Static UI assets
+    for (const asset of ['/', '/app.js', '/l1-schema.js', '/styles.css']) {
+      const res = await fetch(`${base}${asset}`);
+      assert.equal(res.status, 200, `Expected 200 for ${asset}`);
+    }
   } finally {
     proc.kill();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
-test('Staff password protection enforces login when APP_PASSWORD is set', async () => {
+test('Staff password protection enforces login across protected routes when APP_PASSWORD is set', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l1-portal-auth-'));
   const port = 3498;
   const proc = await startTestServer(port, tmpDir, { APP_PASSWORD: 'test-secret-password' });
@@ -189,8 +348,8 @@ test('Staff password protection enforces login when APP_PASSWORD is set', async 
     const health = await fetch(`${base}/api/health`).then((r) => r.json());
     assert.equal(health.authRequired, true);
 
-    const unauth = await fetch(`${base}/api/contracts`);
-    assert.equal(unauth.status, 401);
+    assert.equal((await fetch(`${base}/api/contracts`)).status, 401);
+    assert.equal((await fetch(`${base}/api/schema`)).status, 401);
 
     const badLogin = await fetch(`${base}/api/login`, {
       method: 'POST',
