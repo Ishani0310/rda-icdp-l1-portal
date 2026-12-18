@@ -520,8 +520,12 @@
       <p>${escapeHtml(sec.subtitle)}</p>
     `;
 
-    els.prevSectionBtn.disabled = state.activeSectionIndex === 0;
-    els.nextSectionBtn.disabled = state.activeSectionIndex === SECTIONS.length - 1;
+    els.prevSectionBtn.disabled = false;
+    els.prevSectionBtn.textContent =
+      state.activeSectionIndex === 0 ? '← Back to Contractors List' : '← Previous Section';
+    const isLastSection = state.activeSectionIndex === SECTIONS.length - 1;
+    els.nextSectionBtn.disabled = isLastSection;
+    els.nextSectionBtn.classList.toggle('hidden', isLastSection);
 
     const parts = [];
     for (const field of sec.fields) {
@@ -1265,6 +1269,9 @@
       renderForm();
       pushRoute('form');
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      if (!confirmDiscardIfDirty()) return;
+      switchView('list');
     }
   });
 

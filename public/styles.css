@@ -29,7 +29,7 @@ body {
   background: var(--bg);
   color: var(--text);
   line-height: 1.45;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -409,6 +409,12 @@ textarea:focus-visible {
 
 .btn:active {
   transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
 }
 
 .btn-sm {
