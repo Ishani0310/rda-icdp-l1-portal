@@ -11,7 +11,15 @@ const APP_PASSWORD = (process.env.APP_PASSWORD || '').trim();
 const activeTokens = new Set();
 
 app.use(express.json({ limit: '2mb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(
+  express.static(path.join(__dirname, 'public'), {
+    etag: false,
+    maxAge: 0,
+    setHeaders: (res) => {
+      res.setHeader('Cache-Control', 'no-store');
+    }
+  })
+);
 
 function requireAuth(req, res, next) {
   if (!APP_PASSWORD) return next();
