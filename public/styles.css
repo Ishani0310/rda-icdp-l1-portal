@@ -1672,3 +1672,210 @@ textarea.field-control {
     padding: 20px 16px 22px;
   }
 }
+
+/* Dashboard View */
+.dash-banner {
+  background: linear-gradient(135deg, #0b2244 0%, #14488a 100%);
+  color: #ffffff;
+  border-radius: 14px;
+  padding: 20px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+  box-shadow: 0 8px 24px rgba(11, 34, 68, 0.16);
+}
+.dash-banner-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fcd34d;
+  margin-bottom: 4px;
+}
+.dash-banner h2 {
+  margin: 0 0 4px;
+  font-size: 1.38rem;
+  color: #ffffff;
+}
+.dash-banner p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #cbd5e1;
+}
+.dash-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.btn-amber {
+  background: #f59e0b;
+  color: #0f172a;
+  font-weight: 700;
+  border: 1px solid #d97706;
+}
+.btn-amber:hover {
+  background: #fbbf24;
+}
+.dash-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.dash-kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--primary);
+  border-radius: 12px;
+  padding: 16px 18px;
+  box-shadow: var(--shadow);
+}
+.dash-kpi-blue { border-top-color: #14488a; }
+.dash-kpi-indigo { border-top-color: #4f46e5; }
+.dash-kpi-green { border-top-color: #137333; }
+.dash-kpi-amber { border-top-color: #d97706; }
+.dash-kpi-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.dash-kpi-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.dash-kpi-icon {
+  font-size: 1.15rem;
+}
+.dash-kpi-value {
+  font-size: 1.85rem;
+  font-weight: 800;
+  color: var(--text);
+  margin: 6px 0 2px;
+  line-height: 1.1;
+}
+.dash-kpi-foot {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.dash-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.dash-side-stack {
+  display: grid;
+  gap: 18px;
+}
+.dash-bar-track {
+  height: 12px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+  display: flex;
+  margin: 14px 0 12px;
+}
+.dash-bar-seg {
+  height: 100%;
+  transition: width 0.3s ease;
+}
+.dash-seg-pass { background: #16a34a; }
+.dash-seg-fail { background: #dc2626; }
+.dash-seg-pending { background: #f59e0b; }
+.dash-legend-list {
+  display: grid;
+  gap: 8px;
+}
+.dash-legend-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.88rem;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+.dash-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  margin-right: 6px;
+}
+.dash-recent-list {
+  display: grid;
+  gap: 9px;
+  margin-top: 12px;
+}
+.dash-recent-item {
+  width: 100%;
+  text-align: left;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.dash-recent-item:hover {
+  background: #ffffff;
+  border-color: var(--primary);
+}
+.dash-recent-main {
+  min-width: 0;
+}
+.dash-recent-name {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dash-recent-meta {
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.dash-recent-right {
+  text-align: right;
+  flex: 0 0 auto;
+}
+.dash-recent-bid {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-top: 4px;
+}
+@media (max-width: 1080px) {
+  .dash-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dash-main-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 540px) {
+  .dash-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+  .dash-banner {
+    padding: 16px;
+  }
+  .dash-banner-actions {
+    width: 100%;
+  }
+  .dash-banner-actions .btn {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+}

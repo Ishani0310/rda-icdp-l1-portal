@@ -349,6 +349,20 @@ app.get('/api/schema', requireAuth, (req, res) => {
   });
 });
 
+app.get('/api/dashboard', requireAuth, async (req, res, next) => {
+  try {
+    const includeUserCounts = Boolean(req.user && req.user.role === 'admin');
+    const summary = await storage.getDashboardSummary({ includeUserCounts });
+    res.json({
+      ok: true,
+      ...summary,
+      storage: storage.getStatus()
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // CIDA Profile Lookup (Auto-fill non-changing company details across contracts)
 app.get('/api/contractors/cida-profiles', requireAuth, async (req, res) => {
   try {

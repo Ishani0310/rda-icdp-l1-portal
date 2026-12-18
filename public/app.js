@@ -14,6 +14,7 @@
     authRequired: true,
     setupRequired: false,
     user: null,
+    dashboard: null,
     adminUsers: [],
     userFilter: 'all',
     contracts: [],
@@ -83,18 +84,44 @@
     sideUserMeta: document.getElementById('side-user-meta'),
     navLogoutBtn: document.getElementById('nav-logout-btn'),
 
+    navDashboardBtn: document.getElementById('nav-dashboard-btn'),
     navContractsBtn: document.getElementById('nav-contracts-btn'),
     navListBtn: document.getElementById('nav-list-btn'),
     navSettingsBtn: document.getElementById('nav-settings-btn'),
     navAddContractBtn: document.getElementById('nav-add-contract-btn'),
     navAddBtn: document.getElementById('nav-add-btn'),
 
+    viewDashboard: document.getElementById('view-dashboard'),
     viewContracts: document.getElementById('view-contracts'),
     viewList: document.getElementById('view-list'),
     viewForm: document.getElementById('view-form'),
     viewSummary: document.getElementById('view-summary'),
     viewSettings: document.getElementById('view-settings'),
     viewUsers: document.getElementById('view-users'),
+
+    dashWelcomeTitle: document.getElementById('dash-welcome-title'),
+    dashWelcomeSub: document.getElementById('dash-welcome-sub'),
+    dashPendingUsersAlert: document.getElementById('dash-pending-users-alert'),
+    dashPendingUsersCount: document.getElementById('dash-pending-users-count'),
+    dashAllContractsBtn: document.getElementById('dash-all-contracts-btn'),
+    dashNewContractBtn: document.getElementById('dash-new-contract-btn'),
+    dashKpiContracts: document.getElementById('dash-kpi-contracts'),
+    dashKpiSubmissions: document.getElementById('dash-kpi-submissions'),
+    dashKpiResponsive: document.getElementById('dash-kpi-responsive'),
+    dashKpiResponsiveRate: document.getElementById('dash-kpi-responsive-rate'),
+    dashKpiProfiles: document.getElementById('dash-kpi-profiles'),
+    dashContractsSearch: document.getElementById('dash-contracts-search'),
+    dashContractsEmpty: document.getElementById('dash-contracts-empty'),
+    dashContractsTableWrap: document.getElementById('dash-contracts-table-wrap'),
+    dashContractsTbody: document.getElementById('dash-contracts-tbody'),
+    dashBarResponsive: document.getElementById('dash-bar-responsive'),
+    dashBarNonresponsive: document.getElementById('dash-bar-nonresponsive'),
+    dashBarPending: document.getElementById('dash-bar-pending'),
+    dashLegResponsive: document.getElementById('dash-leg-responsive'),
+    dashLegNonresponsive: document.getElementById('dash-leg-nonresponsive'),
+    dashLegPending: document.getElementById('dash-leg-pending'),
+    dashRecentEmpty: document.getElementById('dash-recent-empty'),
+    dashRecentList: document.getElementById('dash-recent-list'),
 
     usersBackBtn: document.getElementById('users-back-btn'),
     usersRefreshBtn: document.getElementById('users-refresh-btn'),
@@ -279,6 +306,7 @@
   }
 
   function buildHash(viewName) {
+    if (viewName === 'dashboard') return '#dashboard';
     if (viewName === 'contracts') return '#contracts';
     if (viewName === 'users') return '#users';
     if (viewName === 'settings') {
@@ -331,6 +359,7 @@
   function renderSidebar(viewName) {
     const inContract =
       Boolean(state.activeContractId) &&
+      viewName !== 'dashboard' &&
       viewName !== 'contracts' &&
       viewName !== 'users' &&
       !(viewName === 'settings' && !state.editingContractId);
@@ -339,6 +368,7 @@
       els.sideActiveContractTag.textContent = state.activeContract.contractNumber || '';
     }
 
+    els.navDashboardBtn.classList.toggle('active', viewName === 'dashboard');
     els.navContractsBtn.classList.toggle('active', viewName === 'contracts');
     els.navAddContractBtn.classList.toggle('active', viewName === 'settings' && !state.editingContractId);
     els.navListBtn.classList.toggle('active', viewName === 'list' || viewName === 'summary');
@@ -366,6 +396,7 @@
   }
 
   function switchView(viewName, options = {}) {
+    els.viewDashboard.classList.toggle('hidden', viewName !== 'dashboard');
     els.viewContracts.classList.toggle('hidden', viewName !== 'contracts');
     els.viewList.classList.toggle('hidden', viewName !== 'list');
     els.viewForm.classList.toggle('hidden', viewName !== 'form');
@@ -373,7 +404,8 @@
     els.viewSettings.classList.toggle('hidden', viewName !== 'settings');
     els.viewUsers.classList.toggle('hidden', viewName !== 'users');
 
-    if (viewName === 'contracts') state.currentRouteMode = 'contracts';
+    if (viewName === 'dashboard') state.currentRouteMode = 'dashboard';
+    else if (viewName === 'contracts') state.currentRouteMode = 'contracts';
     else if (viewName === 'users') state.currentRouteMode = 'users';
     else if (viewName === 'list') state.currentRouteMode = `list:${state.activeContractId}`;
     else if (viewName === 'settings') state.currentRouteMode = `settings:${state.editingContractId || 'new'}`;
@@ -390,6 +422,14 @@
   }
 
   function renderHeader(viewName) {
+    if (viewName === 'dashboard') {
+      els.headerSheetBadge.textContent = 'RDA · ICDP PORTAL';
+      els.headerContractNo.textContent = `${state.contracts.length} Contract${state.contracts.length === 1 ? '' : 's'}`;
+      els.headerProjectTitle.textContent = 'Evaluation Dashboard';
+      els.headerRoadTitle.textContent = 'Live overview of Contract Numbers, L1 responsiveness status, and recent contractor entries.';
+      return;
+    }
+
     if (viewName === 'users') {
       els.headerSheetBadge.textContent = 'ADMINISTRATION';
       els.headerContractNo.textContent = 'User Approvals';
@@ -400,6 +440,7 @@
 
     const inContract =
       Boolean(state.activeContract) &&
+      viewName !== 'dashboard' &&
       viewName !== 'contracts' &&
       !(viewName === 'settings' && !state.editingContractId);
     if (!inContract) {
@@ -1332,6 +1373,155 @@
       .join('');
   }
 
+  async function loadDashboard(showErrors = true) {
+    try {
+      const data = await api('/api/dashboard');
+      state.dashboard = data;
+      updateStoragePill(data.storage);
+      if (!els.viewDashboard.classList.contains('hidden')) {
+        renderDashboard();
+      }
+    } catch (err) {
+      if (showErrors && err.message !== 'Authentication required') {
+        showToast(err.message, true);
+      }
+    }
+  }
+
+  function renderDashboard() {
+    const data = state.dashboard || {
+      totals: {
+        contracts: state.contracts.length,
+        submissions: 0,
+        responsive: 0,
+        nonResponsive: 0,
+        pendingReview: 0,
+        uniqueContractors: 0,
+        pendingApprovals: null
+      },
+      contractsSummary: [],
+      recentSubmissions: []
+    };
+
+    const user = state.user;
+    const isAdmin = Boolean(user && user.role === 'admin');
+    const totals = data.totals || {};
+
+    els.dashWelcomeTitle.textContent = user && user.fullName ? `Welcome back, ${user.fullName}` : 'Welcome to L1 Evaluation Portal';
+    els.dashWelcomeSub.textContent = `${totals.contracts || 0} Contract Number${totals.contracts === 1 ? '' : 's'} · ${totals.submissions || 0} Bidder Submission${totals.submissions === 1 ? '' : 's'} tracked.`;
+
+    const pendingApprovals = Number(totals.pendingApprovals || 0);
+    els.dashPendingUsersCount.textContent = String(pendingApprovals);
+    els.dashPendingUsersAlert.classList.toggle('hidden', !isAdmin || pendingApprovals <= 0);
+
+    const subs = Number(totals.submissions || 0);
+    const resp = Number(totals.responsive || 0);
+    const nonResp = Number(totals.nonResponsive || 0);
+    const pend = Number(totals.pendingReview || 0);
+    const passPct = subs > 0 ? Math.round((resp / subs) * 100) : 0;
+
+    els.dashKpiContracts.textContent = String(totals.contracts || 0);
+    els.dashKpiSubmissions.textContent = String(subs);
+    els.dashKpiResponsive.textContent = String(resp);
+    els.dashKpiResponsiveRate.textContent = subs > 0 ? `${passPct}% responsive rate` : 'No submissions yet';
+    els.dashKpiProfiles.textContent = String(totals.uniqueContractors || 0);
+
+    const respBarPct = subs > 0 ? (resp / subs) * 100 : 0;
+    const nonRespBarPct = subs > 0 ? (nonResp / subs) * 100 : 0;
+    const pendBarPct = subs > 0 ? Math.max(0, 100 - respBarPct - nonRespBarPct) : 0;
+    els.dashBarResponsive.style.width = `${respBarPct}%`;
+    els.dashBarNonresponsive.style.width = `${nonRespBarPct}%`;
+    els.dashBarPending.style.width = `${pendBarPct}%`;
+    els.dashLegResponsive.textContent = `${resp} (${subs > 0 ? Math.round(respBarPct) : 0}%)`;
+    els.dashLegNonresponsive.textContent = `${nonResp} (${subs > 0 ? Math.round(nonRespBarPct) : 0}%)`;
+    els.dashLegPending.textContent = `${pend} (${subs > 0 ? Math.round(pendBarPct) : 0}%)`;
+
+    const q = (els.dashContractsSearch.value || '').trim().toLowerCase();
+    const contractsList = (data.contractsSummary || []).filter((c) => {
+      if (!q) return true;
+      return (
+        String(c.contractNumber || '').toLowerCase().includes(q) ||
+        String(c.project || '').toLowerCase().includes(q) ||
+        String(c.roadTitle || '').toLowerCase().includes(q)
+      );
+    });
+
+    if (contractsList.length === 0) {
+      els.dashContractsTableWrap.classList.add('hidden');
+      els.dashContractsEmpty.classList.remove('hidden');
+      els.dashContractsTbody.innerHTML = '';
+    } else {
+      els.dashContractsTableWrap.classList.remove('hidden');
+      els.dashContractsEmpty.classList.add('hidden');
+      els.dashContractsTbody.innerHTML = contractsList
+        .map((c) => {
+          const estStr = c.engineerEstimateSubTotal1 !== null ? `Rs. ${formatNumber(c.engineerEstimateSubTotal1)}` : 'Not Set';
+          const lowStr =
+            c.lowestEvaluatedBid !== null
+              ? `<strong>Rs. ${formatNumber(c.lowestEvaluatedBid)}</strong><div class="muted" style="font-size:0.78rem;">${escapeHtml(c.lowestBidderName || '')}</div>`
+              : '<span class="muted">—</span>';
+          const biddersInfo =
+            c.contractorCount > 0
+              ? `<strong>${c.contractorCount}</strong> <span class="muted" style="font-size:0.78rem;">(${c.responsiveCount} Resp)</span>`
+              : '<span class="muted">0</span>';
+          return `
+            <tr>
+              <td data-label="Contract No."><span class="contract-num-badge">${escapeHtml(c.contractNumber)}</span></td>
+              <td data-label="Project"><strong>${escapeHtml(c.project || 'Untitled Project')}</strong></td>
+              <td data-label="Bidders">${biddersInfo}</td>
+              <td data-label="Engineer Estimate">${estStr}</td>
+              <td data-label="Lowest Bid">${lowStr}</td>
+              <td class="actions-cell">
+                <button type="button" class="btn btn-sm btn-primary" data-dash-contract="open" data-contract-id="${escapeHtml(c.id)}">Open</button>
+                <button type="button" class="btn btn-sm btn-secondary" data-dash-contract="add" data-contract-id="${escapeHtml(c.id)}">+ Bidder</button>
+                <button type="button" class="btn btn-sm btn-secondary" data-dash-contract="settings" data-contract-id="${escapeHtml(c.id)}">Settings</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    const recent = data.recentSubmissions || [];
+    if (recent.length === 0) {
+      els.dashRecentEmpty.classList.remove('hidden');
+      els.dashRecentList.innerHTML = '';
+    } else {
+      els.dashRecentEmpty.classList.add('hidden');
+      els.dashRecentList.innerHTML = recent
+        .map((r) => {
+          const statusCls =
+            r.qualification === 'Responsive'
+              ? 'status-pass'
+              : r.qualification === 'Non-Responsive'
+                ? 'status-fail'
+                : 'status-pending';
+          const bidStr = r.subTotal1 !== null && r.subTotal1 !== undefined ? `Rs. ${formatNumber(r.subTotal1)}` : '—';
+          return `
+            <button type="button" class="dash-recent-item" data-recent-contract-id="${escapeHtml(r.contractId)}" data-recent-id="${escapeHtml(r.id)}">
+              <div class="dash-recent-main">
+                <div class="dash-recent-name">${escapeHtml(r.bidderName)}</div>
+                <div class="dash-recent-meta">${escapeHtml(r.contractNumber)} · ${escapeHtml(r.cidaRegNo || 'No CIDA')}${r.grade ? ` (${escapeHtml(r.grade)})` : ''}</div>
+              </div>
+              <div class="dash-recent-right">
+                <span class="status-pill ${statusCls}">${escapeHtml(r.qualification)}</span>
+                <div class="dash-recent-bid">${bidStr}</div>
+              </div>
+            </button>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  async function openDashboard(options = {}) {
+    state.activeContractId = null;
+    state.activeContract = null;
+    switchView('dashboard', options);
+    renderDashboard();
+    await loadDashboard();
+  }
+
   async function openUsersView(options = {}) {
     if (!state.user || state.user.role !== 'admin') {
       switchView('contracts', { replace: true });
@@ -1343,7 +1533,12 @@
 
   async function applyRouteFromHash() {
     const raw = (window.location.hash || '').replace(/^#/, '');
-    if (!raw || raw === 'contracts') {
+    if (!raw || raw === 'dashboard') {
+      await openDashboard({ skipHistory: true });
+      return;
+    }
+
+    if (raw === 'contracts') {
       state.activeContractId = null;
       state.activeContract = null;
       switchView('contracts', { skipHistory: true });
@@ -1456,7 +1651,7 @@
       loadAdminUsers(false);
     }
     if (!window.location.hash) {
-      pushRoute('contracts', true);
+      pushRoute('dashboard', true);
     }
     await applyRouteFromHash();
   }
@@ -1677,6 +1872,52 @@
     if (!btn) return;
     if (!confirmDiscardIfDirty()) return;
     await openContractList(btn.dataset.sideContractId);
+  });
+
+  els.navDashboardBtn.addEventListener('click', async () => {
+    if (!confirmDiscardIfDirty()) return;
+    await openDashboard();
+  });
+
+  els.dashAllContractsBtn.addEventListener('click', () => {
+    state.activeContractId = null;
+    state.activeContract = null;
+    switchView('contracts');
+  });
+
+  els.dashNewContractBtn.addEventListener('click', () => openSettings(null));
+  els.dashPendingUsersAlert.addEventListener('click', async () => {
+    await openUsersView();
+  });
+  els.dashContractsSearch.addEventListener('input', renderDashboard);
+
+  els.dashContractsTbody.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-dash-contract]');
+    if (!btn) return;
+    const action = btn.dataset.dashContract;
+    const contractId = btn.dataset.contractId;
+    if (!contractId) return;
+
+    if (action === 'open') {
+      await openContractList(contractId);
+    } else if (action === 'add') {
+      await loadContractWorkspace(contractId);
+      openNewForm();
+    } else if (action === 'settings') {
+      state.activeContractId = contractId;
+      state.activeContract = state.contracts.find((c) => c.id === contractId) || null;
+      openSettings(contractId);
+    }
+  });
+
+  els.dashRecentList.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-recent-id]');
+    if (!btn) return;
+    const contractId = btn.dataset.recentContractId;
+    const contractorId = btn.dataset.recentId;
+    if (!contractId || !contractorId) return;
+    await loadContractWorkspace(contractId);
+    openSummary(contractorId);
   });
 
   els.navContractsBtn.addEventListener('click', () => {

@@ -352,6 +352,18 @@ test('Full Contract & Contractor CRUD, validation, comments/flags, cascading del
     assert.equal(allContracts.contracts.find((x) => x.id === c1Id).contractorCount, 2);
     assert.equal(allContracts.contracts.find((x) => x.id === c1Id).responsiveCount, 2);
 
+    // Dashboard summary counts, lowest bid, and recent submissions
+    const dash = await apiFetch(`${base}/api/dashboard`).then((r) => r.json());
+    assert.equal(dash.ok, true);
+    assert.equal(dash.totals.contracts, 3 - 1);
+    assert.equal(dash.totals.submissions, 3);
+    assert.equal(dash.totals.responsive, 3);
+    assert.equal(dash.totals.uniqueContractors >= 2, true);
+    const dashC1 = dash.contractsSummary.find((x) => x.id === c1Id);
+    assert.equal(dashC1.lowestBidderName, 'Contractor Beta Updated');
+    assert.equal(dashC1.lowestEvaluatedBid, 520000000);
+    assert.equal(dash.recentSubmissions.length, 3);
+
     // Delete contractor
     const delB1 = await apiFetch(`${base}/api/contracts/${c1Id}/contractors/${b1.contractor.id}`, { method: 'DELETE' });
     assert.equal(delB1.status, 200);
