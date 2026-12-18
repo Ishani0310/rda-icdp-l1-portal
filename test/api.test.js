@@ -510,6 +510,90 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
     assert.equal((await fetch(`${base}/api/contracts`, { headers: staffHeaders })).status, 200);
     assert.equal((await fetch(`${base}/api/admin/users`, { headers: staffHeaders })).status, 403);
 
+    // 5b. Dynamic Admin-controlled Staff Permissions (No Read -> Read Only -> Edit -> Full Access)
+    await fetch(`${base}/api/admin/users/${staffId}/permissions`, {
+      method: 'PUT',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        permissions: { canRead: false, canCreate: false, canEdit: false, canDelete: false }
+      })
+    });
+    // Dashboard overview remains visible to all approved users, while contract details require canRead
+    assert.equal((await fetch(`${base}/api/dashboard`, { headers: staffHeaders })).status, 200);
+    assert.equal((await fetch(`${base}/api/contracts`, { headers: staffHeaders })).status, 403);
+
+    const setReadOnly = await fetch(`${base}/api/admin/users/${staffId}/permissions`, {
+      method: 'PUT',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        permissions: { canRead: true, canCreate: false, canEdit: false, canDelete: false }
+      })
+    }).then((r) => r.json());
+    assert.equal(setReadOnly.ok, true);
+    assert.equal(setReadOnly.user.permissions.canEdit, false);
+
+    // Staff can read contracts & dashboard, but Create/Edit/Delete immediately return 403 without re-login
+    assert.equal((await fetch(`${base}/api/dashboard`, { headers: staffHeaders })).status, 200);
+    const deniedCreate = await fetch(`${base}/api/contracts`, {
+      method: 'POST',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contractNumber: 'PERM-TEST-01', project: 'Denied Create' })
+    });
+    assert.equal(deniedCreate.status, 403);
+
+    // Create a contract as Admin so staff can test Edit & Delete permissions
+    const permContract = await fetch(`${base}/api/contracts`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ contractNumber: 'PERM-01', project: 'Permission Test Road' })
+    }).then((r) => r.json());
+    const permCid = permContract.contract.id;
+
+    const deniedEdit = await fetch(`${base}/api/contracts/${permCid}`, {
+      method: 'PUT',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contractNumber: 'PERM-01', project: 'Blocked Update' })
+    });
+    assert.equal(deniedEdit.status, 403);
+
+    const deniedDelete = await fetch(`${base}/api/contracts/${permCid}`, {
+      method: 'DELETE',
+      headers: staffHeaders
+    });
+    assert.equal(deniedDelete.status, 403);
+
+    // Admin grants Edit-only (still no Create/Delete)
+    await fetch(`${base}/api/admin/users/${staffId}/permissions`, {
+      method: 'PUT',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        permissions: { canRead: true, canCreate: false, canEdit: true, canDelete: false }
+      })
+    });
+    const allowedEdit = await fetch(`${base}/api/contracts/${permCid}`, {
+      method: 'PUT',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contractNumber: 'PERM-01', project: 'Edited By Staff' })
+    });
+    assert.equal(allowedEdit.status, 200);
+    assert.equal(
+      (await fetch(`${base}/api/contracts/${permCid}`, { method: 'DELETE', headers: staffHeaders })).status,
+      403
+    );
+
+    // Admin grants Full Access (including Delete)
+    await fetch(`${base}/api/admin/users/${staffId}/permissions`, {
+      method: 'PUT',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        permissions: { canRead: true, canCreate: true, canEdit: true, canDelete: true }
+      })
+    });
+    assert.equal(
+      (await fetch(`${base}/api/contracts/${permCid}`, { method: 'DELETE', headers: staffHeaders })).status,
+      200
+    );
+
     // 6. Rejecting user revokes active session immediately and blocks login
     const rejectRes = await fetch(`${base}/api/admin/users/${staffId}/reject`, {
       method: 'POST',

@@ -8,7 +8,13 @@ const userSchema = new mongoose.Schema(
     avatarUrl: { type: String, default: '' },
     passwordHash: { type: String, required: true },
     role: { type: String, enum: ['admin', 'staff'], default: 'staff' },
-    status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' }
+    status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
+    permissions: {
+      canRead: { type: Boolean, default: true },
+      canCreate: { type: Boolean, default: true },
+      canEdit: { type: Boolean, default: true },
+      canDelete: { type: Boolean, default: false }
+    }
   },
   { timestamps: true }
 );

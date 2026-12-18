@@ -15,6 +15,7 @@
     setupRequired: false,
     user: null,
     profileDraftAvatar: '',
+    editingPermUserId: null,
     dashboard: null,
     notifications: [],
     notifFilter: 'all',
@@ -174,6 +175,16 @@
     usersTableWrap: document.getElementById('users-table-wrap'),
     usersTbody: document.getElementById('users-tbody'),
     usersEmpty: document.getElementById('users-empty'),
+    permModal: document.getElementById('perm-modal'),
+    permModalTitle: document.getElementById('perm-modal-title'),
+    permModalUser: document.getElementById('perm-modal-user'),
+    permCloseBtn: document.getElementById('perm-close-btn'),
+    permCancelBtn: document.getElementById('perm-cancel-btn'),
+    permSaveBtn: document.getElementById('perm-save-btn'),
+    permRead: document.getElementById('perm-read'),
+    permCreate: document.getElementById('perm-create'),
+    permEdit: document.getElementById('perm-edit'),
+    permDelete: document.getElementById('perm-delete'),
 
     contractSearchInput: document.getElementById('contract-search-input'),
     contractsNewBtn: document.getElementById('contracts-new-btn'),
@@ -261,6 +272,31 @@
     }, 3200);
   }
 
+  function resetWorkspaceDom() {
+    [
+      els.viewDashboard,
+      els.viewContracts,
+      els.viewList,
+      els.viewForm,
+      els.viewSummary,
+      els.viewSettings,
+      els.viewUsers,
+      els.viewProfile
+    ].forEach((sec) => {
+      if (sec) sec.classList.add('hidden');
+    });
+    els.usersTbody.innerHTML = '';
+    els.dashContractsTbody.innerHTML = '';
+    els.dashRecentList.innerHTML = '';
+    els.contractsGrid.innerHTML = '';
+    els.contractorsTbody.innerHTML = '';
+    els.summarySheet.innerHTML = '';
+    els.notifList.innerHTML = '';
+    els.sideContractsList.innerHTML = '';
+    els.sideActiveContractGroup.classList.add('hidden');
+    els.sideQuickContractsGroup.classList.add('hidden');
+  }
+
   async function api(url, options = {}) {
     const headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
     if (state.token) {
@@ -270,6 +306,7 @@
     if (res.status === 401) {
       stopNotifPolling();
       closeNotifDrawer();
+      resetWorkspaceDom();
       state.token = '';
       state.user = null;
       localStorage.removeItem('l1_portal_token');
@@ -352,6 +389,32 @@
     }
   }
 
+  function hasPermission(key) {
+    if (!state.user) return false;
+    if (state.user.role === 'admin') return true;
+    const perms = state.user.permissions || {};
+    return Boolean(perms[key]);
+  }
+
+  function syncPermissionControls() {
+    const canRead = hasPermission('canRead');
+    const canCreate = hasPermission('canCreate');
+    const canEdit = hasPermission('canEdit');
+
+    [els.navContractsBtn, els.dashAllContractsBtn].forEach((el) => {
+      if (el) el.classList.toggle('hidden', !canRead);
+    });
+    [els.navAddContractBtn, els.dashNewContractBtn, els.contractsNewBtn].forEach((el) => {
+      if (el) el.classList.toggle('hidden', !canCreate);
+    });
+    [els.navAddBtn, els.listAddContractorBtn].forEach((el) => {
+      if (el) el.classList.toggle('hidden', !canCreate);
+    });
+    [els.navSettingsBtn, els.openSettingsInlineBtn, els.summaryEditBtn].forEach((el) => {
+      if (el) el.classList.toggle('hidden', !canEdit);
+    });
+  }
+
   function updateUserUI() {
     const user = state.user;
     const isAdmin = Boolean(user && user.role === 'admin');
@@ -366,6 +429,8 @@
     } else {
       els.sideUserInfo.classList.add('hidden');
     }
+
+    syncPermissionControls();
 
     const pendingCount = state.adminUsers.filter((u) => u.status === 'pending').length;
     els.pendingUsersBadge.textContent = String(pendingCount);
@@ -549,6 +614,11 @@
   }
 
   async function loadContracts() {
+    if (!hasPermission('canRead')) {
+      state.contracts = [];
+      renderContractsGrid();
+      return;
+    }
     const data = await api('/api/contracts');
     state.contracts = data.contracts || [];
     updateStoragePill(data.storage);
@@ -579,7 +649,12 @@
       els.contractsEmpty.classList.remove('hidden');
       els.contractsGrid.classList.add('hidden');
       els.contractsGrid.innerHTML = '';
-      if (state.contracts.length > 0 && query) {
+      if (!hasPermission('canRead')) {
+        els.contractsEmpty.innerHTML = `
+          <h3>Read / View Access Restricted</h3>
+          <p>Your account currently does not have <strong>Read / View</strong> permission. Contact the Admin to enable access.</p>
+        `;
+      } else if (state.contracts.length > 0 && query) {
         els.contractsEmpty.innerHTML = `
           <h3>No matching contracts found</h3>
           <p>No Contract Number or project matches "<strong>${escapeHtml(query)}</strong>".</p>
@@ -601,6 +676,12 @@
       .map((cfg) => {
         const total = cfg.contractorCount || 0;
         const resp = cfg.responsiveCount || 0;
+        const editBtn = hasPermission('canEdit')
+          ? `<button class="btn btn-sm btn-secondary" data-contract-action="settings" data-contract-id="${escapeHtml(cfg.id)}">Settings</button>`
+          : '';
+        const deleteBtn = hasPermission('canDelete')
+          ? `<button class="btn btn-sm btn-danger" data-contract-action="delete" data-contract-id="${escapeHtml(cfg.id)}">Delete</button>`
+          : '';
         return `
           <div class="contract-card">
             <div class="contract-card-top">
@@ -611,8 +692,8 @@
             <p class="contract-card-desc">${escapeHtml(cfg.roadTitle || 'No description entered yet.')}</p>
             <div class="contract-card-actions">
               <button class="btn btn-sm btn-primary" data-contract-action="open" data-contract-id="${escapeHtml(cfg.id)}">Open Contractors</button>
-              <button class="btn btn-sm btn-secondary" data-contract-action="settings" data-contract-id="${escapeHtml(cfg.id)}">Settings</button>
-              <button class="btn btn-sm btn-danger" data-contract-action="delete" data-contract-id="${escapeHtml(cfg.id)}">Delete</button>
+              ${editBtn}
+              ${deleteBtn}
             </div>
           </div>
         `;
@@ -683,8 +764,8 @@
             <td data-label="Actions">
               <div class="actions-cell">
                 <button class="btn btn-sm btn-secondary" data-action="summary" data-id="${escapeHtml(c.id)}">Summary</button>
-                <button class="btn btn-sm btn-primary" data-action="edit" data-id="${escapeHtml(c.id)}">Edit Form</button>
-                <button class="btn btn-sm btn-danger" data-action="delete" data-id="${escapeHtml(c.id)}">Delete</button>
+                ${hasPermission('canEdit') ? `<button class="btn btn-sm btn-primary" data-action="edit" data-id="${escapeHtml(c.id)}">Edit Form</button>` : ''}
+                ${hasPermission('canDelete') ? `<button class="btn btn-sm btn-danger" data-action="delete" data-id="${escapeHtml(c.id)}">Delete</button>` : ''}
               </div>
             </td>
           </tr>
@@ -1175,6 +1256,9 @@
     if (!c) return;
     state.summaryId = id;
     els.summaryTitle.textContent = `L1 Summary: ${c.bidderName}`;
+    if (els.summaryEditBtn) {
+      els.summaryEditBtn.classList.toggle('hidden', !hasPermission('canEdit'));
+    }
 
     const cfg = state.activeContract || DEFAULT_CONFIG;
     const sectionsHtml = SECTIONS.map((sec) => {
@@ -1393,6 +1477,47 @@
     }
   }
 
+  function formatPermissionBadges(user) {
+    if (user.role === 'admin') {
+      return '<div class="perm-badges"><span class="perm-badge-item perm-all">Full Admin Access</span></div>';
+    }
+    const p = user.permissions || {};
+    const items = [];
+    if (p.canRead) items.push('<span class="perm-badge-item">Read</span>');
+    if (p.canCreate) items.push('<span class="perm-badge-item">Add</span>');
+    if (p.canEdit) items.push('<span class="perm-badge-item">Edit</span>');
+    if (p.canDelete) items.push('<span class="perm-badge-item perm-delete">Delete</span>');
+    if (items.length === 4) {
+      return '<div class="perm-badges"><span class="perm-badge-item perm-all">All (Read · Add · Edit · Delete)</span></div>';
+    }
+    if (items.length === 1 && p.canRead) {
+      return '<div class="perm-badges"><span class="perm-badge-item perm-readonly">Read Only</span></div>';
+    }
+    if (items.length === 0) {
+      return '<div class="perm-badges"><span class="perm-badge-item perm-none">No Access</span></div>';
+    }
+    return `<div class="perm-badges">${items.join('')}</div>`;
+  }
+
+  function openPermissionsModal(userId) {
+    const target = state.adminUsers.find((u) => u.id === userId);
+    if (!target || target.role === 'admin') return;
+    state.editingPermUserId = userId;
+    const p = target.permissions || {};
+    els.permModalUser.textContent = `${target.fullName} (${target.email})`;
+    els.permRead.checked = p.canRead !== undefined ? Boolean(p.canRead) : true;
+    els.permCreate.checked = p.canCreate !== undefined ? Boolean(p.canCreate) : true;
+    els.permEdit.checked = p.canEdit !== undefined ? Boolean(p.canEdit) : true;
+    els.permDelete.checked = Boolean(p.canDelete);
+    els.permSaveBtn.textContent = target.status === 'pending' ? 'Save & Approve' : 'Save Permissions';
+    els.permModal.classList.remove('hidden');
+  }
+
+  function closePermissionsModal() {
+    state.editingPermUserId = null;
+    els.permModal.classList.add('hidden');
+  }
+
   function renderAdminUsers() {
     const users = state.adminUsers || [];
     const counts = {
@@ -1429,6 +1554,9 @@
         const statusCls = u.status === 'approved' ? 'status-pass' : u.status === 'rejected' ? 'status-fail' : 'status-pending';
         const statusLabel = u.status === 'approved' ? 'Approved' : u.status === 'rejected' ? 'Rejected' : 'Pending';
         const actions = [];
+        if (u.role !== 'admin') {
+          actions.push(`<button type="button" class="btn btn-sm btn-secondary" data-user-action="permissions" data-user-id="${escapeHtml(u.id)}">Permissions</button>`);
+        }
         if (u.status !== 'approved') {
           actions.push(`<button type="button" class="btn btn-sm btn-primary" data-user-action="approve" data-user-id="${escapeHtml(u.id)}">Approve</button>`);
         }
@@ -1447,6 +1575,7 @@
             <td data-label="Designation">${escapeHtml(u.designation || '—')}</td>
             <td data-label="Role">${escapeHtml(u.role === 'admin' ? 'Admin' : 'Staff')}</td>
             <td data-label="Status"><span class="status-pill ${statusCls}">${statusLabel}</span></td>
+            <td data-label="Permissions">${formatPermissionBadges(u)}</td>
             <td class="actions-cell">${actions.join('')}</td>
           </tr>
         `;
@@ -1489,7 +1618,10 @@
     const totals = data.totals || {};
 
     els.dashWelcomeTitle.textContent = user && user.fullName ? `Welcome back, ${user.fullName}` : 'Welcome to L1 Evaluation Portal';
-    els.dashWelcomeSub.textContent = `${totals.contracts || 0} Contract Number${totals.contracts === 1 ? '' : 's'} · ${totals.submissions || 0} Bidder Submission${totals.submissions === 1 ? '' : 's'} tracked.`;
+    const baseSub = `${totals.contracts || 0} Contract Number${totals.contracts === 1 ? '' : 's'} · ${totals.submissions || 0} Bidder Submission${totals.submissions === 1 ? '' : 's'} tracked.`;
+    els.dashWelcomeSub.textContent = !hasPermission('canRead')
+      ? `${baseSub} (Dashboard overview only)`
+      : baseSub;
 
     const pendingApprovals = Number(totals.pendingApprovals || 0);
     els.dashPendingUsersCount.textContent = String(pendingApprovals);
@@ -1533,6 +1665,9 @@
     if (contractsList.length === 0) {
       els.dashContractsTableWrap.classList.add('hidden');
       els.dashContractsEmpty.classList.remove('hidden');
+      els.dashContractsEmpty.innerHTML = hasPermission('canCreate')
+        ? '<h3>No Contract Numbers yet</h3><p>Click <strong>+ Add New Contract</strong> above to create your first Contract Number.</p>'
+        : '<h3>No Contract Numbers yet</h3><p>No Contract Numbers have been created yet.</p>';
       els.dashContractsTbody.innerHTML = '';
     } else {
       els.dashContractsTableWrap.classList.remove('hidden');
@@ -1548,6 +1683,19 @@
             c.contractorCount > 0
               ? `<strong>${c.contractorCount}</strong> <span class="muted" style="font-size:0.78rem;">(${c.responsiveCount} Resp)</span>`
               : '<span class="muted">0</span>';
+          const rowBtns = [];
+          if (hasPermission('canRead')) {
+            rowBtns.push(`<button type="button" class="btn btn-sm btn-primary" data-dash-contract="open" data-contract-id="${escapeHtml(c.id)}">Open</button>`);
+          }
+          if (hasPermission('canCreate')) {
+            rowBtns.push(`<button type="button" class="btn btn-sm btn-secondary" data-dash-contract="add" data-contract-id="${escapeHtml(c.id)}">+ Bidder</button>`);
+          }
+          if (hasPermission('canEdit')) {
+            rowBtns.push(`<button type="button" class="btn btn-sm btn-secondary" data-dash-contract="settings" data-contract-id="${escapeHtml(c.id)}">Settings</button>`);
+          }
+          const actionsHtml = rowBtns.length
+            ? rowBtns.join('')
+            : '<span class="pill pill-neutral">Overview Only</span>';
           return `
             <tr>
               <td data-label="Contract No."><span class="contract-num-badge">${escapeHtml(c.contractNumber)}</span></td>
@@ -1555,11 +1703,7 @@
               <td data-label="Bidders">${biddersInfo}</td>
               <td data-label="Engineer Estimate">${estStr}</td>
               <td data-label="Lowest Bid">${lowStr}</td>
-              <td class="actions-cell">
-                <button type="button" class="btn btn-sm btn-primary" data-dash-contract="open" data-contract-id="${escapeHtml(c.id)}">Open</button>
-                <button type="button" class="btn btn-sm btn-secondary" data-dash-contract="add" data-contract-id="${escapeHtml(c.id)}">+ Bidder</button>
-                <button type="button" class="btn btn-sm btn-secondary" data-dash-contract="settings" data-contract-id="${escapeHtml(c.id)}">Settings</button>
-              </td>
+              <td class="actions-cell">${actionsHtml}</td>
             </tr>
           `;
         })
@@ -1705,7 +1849,11 @@
   }
 
   async function loadNotifications(silent = true) {
-    if (!state.token) return;
+    if (!state.token || !hasPermission('canRead')) {
+      state.notifications = [];
+      updateNotifBadges();
+      return;
+    }
     try {
       const res = await api('/api/notifications');
       const list = res.notifications || [];
@@ -1748,8 +1896,25 @@
 
   function startNotifPolling() {
     stopNotifPolling();
-    state.notifTimer = setInterval(() => {
-      if (state.token) loadNotifications(true);
+    state.notifTimer = setInterval(async () => {
+      if (!state.token) return;
+      loadNotifications(true);
+      try {
+        const me = await api('/api/auth/me');
+        if (me && me.user) {
+          const prevPerms = JSON.stringify(state.user && state.user.permissions);
+          const nextPerms = JSON.stringify(me.user.permissions);
+          state.user = me.user;
+          if (prevPerms !== nextPerms) {
+            updateUserUI();
+            renderContractsGrid();
+            renderContractorsList();
+            if (!els.viewDashboard.classList.contains('hidden')) renderDashboard();
+          }
+        }
+      } catch {
+        // api() handles 401 automatically
+      }
     }, 30000);
   }
 
@@ -1970,8 +2135,18 @@
   }
 
   async function enterAuthenticatedApp(forceDashboard = false) {
+    resetWorkspaceDom();
     showApp();
-    await loadContracts();
+    if (hasPermission('canRead')) {
+      try {
+        await loadContracts();
+      } catch {
+        // view-level handlers show clean messages if restricted
+      }
+    } else {
+      state.contracts = [];
+      renderContractsGrid();
+    }
     if (state.user && state.user.role === 'admin') {
       loadAdminUsers(false);
     }
@@ -2106,6 +2281,10 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (els.permModal && !els.permModal.classList.contains('hidden')) {
+        closePermissionsModal();
+        return;
+      }
       if (els.signoutModal && !els.signoutModal.classList.contains('hidden')) {
         els.signoutModal.classList.add('hidden');
         return;
@@ -2153,6 +2332,7 @@
     els.signoutModal.classList.add('hidden');
     closeNotifDrawer();
     closeSidebar();
+    resetWorkspaceDom();
     await refreshAuthStatusAndShowLogin();
   }
 
@@ -2291,6 +2471,11 @@
     const target = state.adminUsers.find((u) => u.id === id);
     const label = target ? `${target.fullName} (${target.email})` : 'this account';
 
+    if (action === 'permissions') {
+      openPermissionsModal(id);
+      return;
+    }
+
     if (action === 'reject' && !window.confirm(`Reject account for ${label}? They will not be able to sign in.`)) {
       return;
     }
@@ -2309,6 +2494,76 @@
         await api(`/api/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
         showToast('Account deleted.');
       }
+      await loadAdminUsers();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  els.permCloseBtn.addEventListener('click', closePermissionsModal);
+  els.permCancelBtn.addEventListener('click', closePermissionsModal);
+  els.permModal.addEventListener('click', (e) => {
+    if (e.target === els.permModal) closePermissionsModal();
+  });
+
+  [els.permCreate, els.permEdit, els.permDelete].forEach((cb) => {
+    cb.addEventListener('change', () => {
+      if (cb.checked) els.permRead.checked = true;
+    });
+  });
+
+  document.querySelectorAll('[data-perm-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const preset = btn.dataset.permPreset;
+      if (preset === 'read-only') {
+        els.permRead.checked = true;
+        els.permCreate.checked = false;
+        els.permEdit.checked = false;
+        els.permDelete.checked = false;
+      } else if (preset === 'edit') {
+        els.permRead.checked = true;
+        els.permCreate.checked = true;
+        els.permEdit.checked = true;
+        els.permDelete.checked = false;
+      } else if (preset === 'edit-delete') {
+        els.permRead.checked = true;
+        els.permCreate.checked = false;
+        els.permEdit.checked = true;
+        els.permDelete.checked = true;
+      } else if (preset === 'full') {
+        els.permRead.checked = true;
+        els.permCreate.checked = true;
+        els.permEdit.checked = true;
+        els.permDelete.checked = true;
+      }
+    });
+  });
+
+  els.permSaveBtn.addEventListener('click', async () => {
+    const id = state.editingPermUserId;
+    if (!id) return;
+    const target = state.adminUsers.find((u) => u.id === id);
+    const permissions = {
+      canRead: els.permRead.checked,
+      canCreate: els.permCreate.checked,
+      canEdit: els.permEdit.checked,
+      canDelete: els.permDelete.checked
+    };
+    try {
+      if (target && target.status === 'pending') {
+        await api(`/api/admin/users/${encodeURIComponent(id)}/approve`, {
+          method: 'POST',
+          body: JSON.stringify({ permissions })
+        });
+        showToast('Account approved with selected permissions.');
+      } else {
+        await api(`/api/admin/users/${encodeURIComponent(id)}/permissions`, {
+          method: 'PUT',
+          body: JSON.stringify({ permissions })
+        });
+        showToast('Staff permissions updated.');
+      }
+      closePermissionsModal();
       await loadAdminUsers();
     } catch (err) {
       showToast(err.message, true);
@@ -2361,6 +2616,10 @@
   els.dashRecentList.addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-recent-id]');
     if (!btn) return;
+    if (!hasPermission('canRead')) {
+      showToast('Read permission is required to view detailed contractor forms.', true);
+      return;
+    }
     const contractId = btn.dataset.recentContractId;
     const contractorId = btn.dataset.recentId;
     if (!contractId || !contractorId) return;

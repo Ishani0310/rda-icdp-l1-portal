@@ -93,6 +93,30 @@ function requireAdmin(req, res, next) {
   return next();
 }
 
+const PERMISSION_LABELS = {
+  canRead: 'Read / View',
+  canCreate: 'Add / Create',
+  canEdit: 'Edit / Update',
+  canDelete: 'Delete'
+};
+
+function requirePermission(permKey) {
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    if (req.user.role === 'admin') return next();
+    const perms = req.user.permissions || {};
+    if (!perms[permKey]) {
+      const label = PERMISSION_LABELS[permKey] || permKey;
+      return res.status(403).json({
+        error: `Permission denied: You do not have "${label}" permission. Contact Admin.`
+      });
+    }
+    return next();
+  };
+}
+
 app.get('/api/health', async (req, res, next) => {
   try {
     const setupRequired = await isInitialSetupRequired();
@@ -221,6 +245,7 @@ app.post('/api/auth/login', async (req, res, next) => {
         designation: 'System Admin',
         role: 'admin',
         status: 'approved',
+        permissions: { canRead: true, canCreate: true, canEdit: true, canDelete: true },
         source: 'env'
       };
       const token = createSession(envUser);
@@ -267,6 +292,7 @@ app.post('/api/login', (req, res) => {
     designation: 'Staff',
     role: 'staff',
     status: 'approved',
+    permissions: { canRead: true, canCreate: true, canEdit: true, canDelete: true },
     source: 'env'
   };
   const token = createSession(user);
@@ -333,12 +359,34 @@ app.get('/api/admin/users', requireAuth, requireAdmin, async (req, res, next) =>
 
 app.post('/api/admin/users/:id/approve', requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const updated = await storage.updateUserStatus(req.params.id, 'approved');
+    const perms = req.body && req.body.permissions ? req.body.permissions : undefined;
+    const updated = await storage.updateUserStatus(req.params.id, 'approved', perms);
     if (!updated) {
       return res.status(404).json({ error: 'User account not found' });
     }
     return res.json({ ok: true, user: updated });
   } catch (err) {
+    return next(err);
+  }
+});
+
+app.put('/api/admin/users/:id/permissions', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const perms = req.body && req.body.permissions ? req.body.permissions : req.body;
+    const updated = await storage.updateUserPermissions(req.params.id, perms);
+    if (!updated) {
+      return res.status(404).json({ error: 'User account not found' });
+    }
+    for (const session of activeSessions.values()) {
+      if (session && session.user && session.user.id === req.params.id) {
+        session.user = { ...updated, source: session.user.source || 'db' };
+      }
+    }
+    return res.json({ ok: true, user: updated });
+  } catch (err) {
+    if (err && err.code === 'VALIDATION') {
+      return res.status(400).json({ error: err.message });
+    }
     return next(err);
   }
 });
@@ -408,7 +456,7 @@ app.get('/api/notifications', requireAuth, async (req, res, next) => {
 });
 
 // CIDA Profile Lookup (Auto-fill non-changing company details across contracts)
-app.get('/api/contractors/cida-profiles', requireAuth, async (req, res) => {
+app.get('/api/contractors/cida-profiles', requireAuth, requirePermission('canRead'), async (req, res) => {
   try {
     const profiles = await storage.listKnownCidaProfiles();
     res.json({ profiles });
@@ -417,7 +465,7 @@ app.get('/api/contractors/cida-profiles', requireAuth, async (req, res) => {
   }
 });
 
-app.get('/api/contractors/lookup-cida', requireAuth, async (req, res) => {
+app.get('/api/contractors/lookup-cida', requireAuth, requirePermission('canRead'), async (req, res) => {
   try {
     const cida = String((req.query && req.query.cida) || '').trim();
     if (!cida) return res.json({ found: false, profile: null });
@@ -429,7 +477,7 @@ app.get('/api/contractors/lookup-cida', requireAuth, async (req, res) => {
 });
 
 // Contracts API
-app.get('/api/contracts', requireAuth, async (req, res) => {
+app.get('/api/contracts', requireAuth, requirePermission('canRead'), async (req, res) => {
   try {
     const contracts = await storage.listContracts();
     res.json({ contracts, storage: storage.getStatus() });
@@ -438,7 +486,7 @@ app.get('/api/contracts', requireAuth, async (req, res) => {
   }
 });
 
-app.get('/api/contracts/:contractId', requireAuth, async (req, res) => {
+app.get('/api/contracts/:contractId', requireAuth, requirePermission('canRead'), async (req, res) => {
   try {
     const contract = await storage.getContract(req.params.contractId);
     if (!contract) return res.status(404).json({ error: 'Contract not found' });
@@ -448,7 +496,7 @@ app.get('/api/contracts/:contractId', requireAuth, async (req, res) => {
   }
 });
 
-app.post('/api/contracts', requireAuth, async (req, res) => {
+app.post('/api/contracts', requireAuth, requirePermission('canCreate'), async (req, res) => {
   try {
     const created = await storage.createContract(req.body || {});
     res.status(201).json({ contract: created });
@@ -457,7 +505,7 @@ app.post('/api/contracts', requireAuth, async (req, res) => {
   }
 });
 
-app.put('/api/contracts/:contractId', requireAuth, async (req, res) => {
+app.put('/api/contracts/:contractId', requireAuth, requirePermission('canEdit'), async (req, res) => {
   try {
     const contract = await storage.updateContract(req.params.contractId, req.body || {});
     if (!contract) return res.status(404).json({ error: 'Contract not found' });
@@ -468,7 +516,7 @@ app.put('/api/contracts/:contractId', requireAuth, async (req, res) => {
   }
 });
 
-app.delete('/api/contracts/:contractId', requireAuth, async (req, res) => {
+app.delete('/api/contracts/:contractId', requireAuth, requirePermission('canDelete'), async (req, res) => {
   try {
     const ok = await storage.deleteContract(req.params.contractId);
     if (!ok) return res.status(404).json({ error: 'Contract not found' });
@@ -479,7 +527,7 @@ app.delete('/api/contracts/:contractId', requireAuth, async (req, res) => {
 });
 
 // Contractors API (scoped per Contract)
-app.get('/api/contracts/:contractId/contractors', requireAuth, async (req, res) => {
+app.get('/api/contracts/:contractId/contractors', requireAuth, requirePermission('canRead'), async (req, res) => {
   try {
     const contract = await storage.getContract(req.params.contractId);
     if (!contract) return res.status(404).json({ error: 'Contract not found' });
@@ -490,7 +538,7 @@ app.get('/api/contracts/:contractId/contractors', requireAuth, async (req, res) 
   }
 });
 
-app.get('/api/contracts/:contractId/contractors/:id', requireAuth, async (req, res) => {
+app.get('/api/contracts/:contractId/contractors/:id', requireAuth, requirePermission('canRead'), async (req, res) => {
   try {
     const contractor = await storage.getContractor(req.params.contractId, req.params.id);
     if (!contractor) return res.status(404).json({ error: 'Contractor not found' });
@@ -500,7 +548,7 @@ app.get('/api/contracts/:contractId/contractors/:id', requireAuth, async (req, r
   }
 });
 
-app.post('/api/contracts/:contractId/contractors', requireAuth, async (req, res) => {
+app.post('/api/contracts/:contractId/contractors', requireAuth, requirePermission('canCreate'), async (req, res) => {
   try {
     const created = await storage.createContractor(req.params.contractId, req.body || {});
     res.status(201).json({ contractor: created });
@@ -509,7 +557,7 @@ app.post('/api/contracts/:contractId/contractors', requireAuth, async (req, res)
   }
 });
 
-app.put('/api/contracts/:contractId/contractors/:id', requireAuth, async (req, res) => {
+app.put('/api/contracts/:contractId/contractors/:id', requireAuth, requirePermission('canEdit'), async (req, res) => {
   try {
     const updated = await storage.updateContractor(req.params.contractId, req.params.id, req.body || {});
     if (!updated) return res.status(404).json({ error: 'Contractor not found' });
@@ -519,7 +567,7 @@ app.put('/api/contracts/:contractId/contractors/:id', requireAuth, async (req, r
   }
 });
 
-app.delete('/api/contracts/:contractId/contractors/:id', requireAuth, async (req, res) => {
+app.delete('/api/contracts/:contractId/contractors/:id', requireAuth, requirePermission('canDelete'), async (req, res) => {
   try {
     const ok = await storage.deleteContractor(req.params.contractId, req.params.id);
     if (!ok) return res.status(404).json({ error: 'Contractor not found' });

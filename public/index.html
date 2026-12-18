@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=12" />
+  <link rel="stylesheet" href="/styles.css?v=13" />
 </head>
 
 <body>
@@ -584,9 +584,8 @@
           <div class="form-topbar">
             <div>
               <button id="users-back-btn" class="btn btn-link">← Back to All Contracts</button>
-              <h2>User Account Approvals</h2>
-              <p class="muted">Approve or reject registered accounts. Pending users cannot sign in until an Admin
-                accepts them.</p>
+              <h2>User Approvals &amp; Permissions</h2>
+              <p class="muted">Approve or reject accounts, and control Read, Add, Edit, or Delete permissions for any staff member at any time.</p>
             </div>
             <div class="form-top-actions">
               <button id="users-refresh-btn" type="button" class="btn btn-secondary">Refresh List</button>
@@ -616,6 +615,7 @@
                     <th>Designation</th>
                     <th>Role</th>
                     <th>Status</th>
+                    <th>Permissions</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
@@ -717,6 +717,64 @@
       </div>
     </aside>
 
+    <!-- Staff Permissions Modal -->
+    <div id="perm-modal" class="confirm-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="perm-modal-title">
+      <div class="confirm-modal-card perm-modal-card">
+        <div class="perm-modal-head">
+          <div>
+            <div class="auth-card-eyebrow">STAFF PERMISSIONS</div>
+            <h3 id="perm-modal-title">Manage Access</h3>
+            <p id="perm-modal-user" class="muted">Staff Member</p>
+          </div>
+          <button id="perm-close-btn" type="button" class="btn btn-sm btn-secondary" aria-label="Close">✕</button>
+        </div>
+
+        <div class="perm-presets-label">Quick Presets</div>
+        <div class="perm-presets">
+          <button type="button" class="btn btn-sm btn-secondary" data-perm-preset="read-only">Read Only</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-perm-preset="edit">Read + Add &amp; Edit</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-perm-preset="edit-delete">Edit &amp; Delete</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-perm-preset="full">Full Access (All)</button>
+        </div>
+
+        <div class="perm-check-list">
+          <label class="perm-check-row">
+            <input id="perm-read" type="checkbox" />
+            <div>
+              <strong>👁️ Read / View</strong>
+              <span>View Dashboard, Contract Numbers, Contractors List, and Printable Summaries.</span>
+            </div>
+          </label>
+          <label class="perm-check-row">
+            <input id="perm-create" type="checkbox" />
+            <div>
+              <strong>➕ Add / Create</strong>
+              <span>Create new Contract Numbers and enter new Contractors.</span>
+            </div>
+          </label>
+          <label class="perm-check-row">
+            <input id="perm-edit" type="checkbox" />
+            <div>
+              <strong>✏️ Edit / Update</strong>
+              <span>Modify Contract Settings and edit Contractor evaluation details.</span>
+            </div>
+          </label>
+          <label class="perm-check-row">
+            <input id="perm-delete" type="checkbox" />
+            <div>
+              <strong>🗑️ Delete</strong>
+              <span>Delete Contract Numbers and Contractor entries.</span>
+            </div>
+          </label>
+        </div>
+
+        <div class="confirm-modal-actions">
+          <button id="perm-cancel-btn" type="button" class="btn btn-secondary">Cancel</button>
+          <button id="perm-save-btn" type="button" class="btn btn-primary">Save Permissions</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Sign Out Confirmation Modal -->
     <div id="signout-modal" class="confirm-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="signout-modal-title">
       <div class="confirm-modal-card">
@@ -732,7 +790,7 @@
   </div>
 
   <script src="/l1-schema.js?v=3"></script>
-  <script src="/app.js?v=10"></script>
+  <script src="/app.js?v=13"></script>
 </body>
 
 </html>
