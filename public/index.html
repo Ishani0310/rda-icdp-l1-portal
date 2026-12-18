@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=13" />
+  <link rel="stylesheet" href="/styles.css?v=15" />
 </head>
 
 <body>
@@ -196,6 +196,11 @@
             <span>Notifications</span>
             <span id="side-notif-badge" class="side-badge hidden">0</span>
           </button>
+          <button id="nav-messages-btn" type="button" class="side-nav-item">
+            <span class="side-nav-icon">💬</span>
+            <span id="nav-messages-label">Message Admin</span>
+            <span id="side-msg-badge" class="side-badge hidden">0</span>
+          </button>
           <button id="nav-contracts-btn" type="button" class="side-nav-item">
             <span class="side-nav-icon">📁</span>
             <span>All Contracts</span>
@@ -296,6 +301,10 @@
               <p id="dash-welcome-sub">Live overview of L1 tender responsiveness across all Contract Numbers.</p>
             </div>
             <div class="dash-banner-actions">
+              <button id="dash-msg-btn" type="button" class="btn btn-ghost notif-banner-btn" aria-label="Open messages">
+                💬 <span id="dash-msg-label">Message Admin</span>
+                <span id="dash-msg-badge" class="notif-inline-badge hidden">0</span>
+              </button>
               <button id="dash-notif-btn" type="button" class="btn btn-ghost notif-banner-btn" aria-label="Open notifications">
                 🔔 Notifications
                 <span id="dash-notif-badge" class="notif-inline-badge hidden">0</span>
@@ -690,6 +699,64 @@
             </div>
           </div>
         </section>
+
+        <!-- VIEW 7: STAFF <-> ADMIN MESSAGES -->
+        <section id="view-messages" class="view-section hidden">
+          <div class="chat-view-bar">
+            <div class="chat-view-bar-left">
+              <button id="messages-back-btn" type="button" class="btn btn-sm btn-secondary">← Dashboard</button>
+              <div>
+                <h2 id="messages-page-title">Message Admin</h2>
+                <p id="messages-page-sub" class="muted">Direct support &amp; permission requests.</p>
+              </div>
+            </div>
+            <div class="chat-view-bar-right">
+              <button id="messages-refresh-btn" type="button" class="btn btn-sm btn-secondary">↻ Refresh</button>
+            </div>
+          </div>
+
+          <div id="messages-shell" class="messages-shell panel">
+            <div id="messages-threads-pane" class="messages-threads-pane hidden">
+              <div class="messages-threads-head">
+                <input id="messages-search" type="search" class="search-input" placeholder="Search staff member..." />
+              </div>
+              <div id="messages-threads-list" class="messages-threads-list"></div>
+              <div id="messages-threads-empty" class="empty-state hidden" style="padding: 20px 12px;">
+                <p>No approved staff accounts yet.</p>
+              </div>
+            </div>
+
+            <div class="messages-chat-pane">
+              <div class="chat-header">
+                <div class="chat-partner-avatar-wrap">
+                  <div id="chat-partner-avatar" class="chat-partner-avatar">AD</div>
+                  <span class="chat-online-dot" title="Active"></span>
+                </div>
+                <div class="chat-partner-meta">
+                  <div id="chat-partner-name" class="chat-partner-name">Portal Administrator</div>
+                  <div id="chat-partner-sub" class="chat-partner-sub">Direct support &amp; access requests</div>
+                </div>
+              </div>
+
+              <div id="chat-thread-body" class="chat-thread-body"></div>
+
+              <div id="chat-empty" class="chat-empty hidden">
+                <div class="chat-empty-card">
+                  <div class="chat-empty-icon">💬</div>
+                  <strong>Start a Conversation</strong>
+                  <p>Send a message or tap a quick suggestion below.</p>
+                </div>
+              </div>
+
+              <div id="chat-quick-chips" class="chat-quick-chips"></div>
+
+              <form id="chat-form" class="chat-composer">
+                <input id="chat-input" type="text" maxlength="2000" required placeholder="Type a message..." autocomplete="off" />
+                <button id="chat-send-btn" type="submit" class="btn btn-primary chat-send-btn">Send ➤</button>
+              </form>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
 
@@ -790,7 +857,7 @@
   </div>
 
   <script src="/l1-schema.js?v=3"></script>
-  <script src="/app.js?v=13"></script>
+  <script src="/app.js?v=15"></script>
 </body>
 
 </html>

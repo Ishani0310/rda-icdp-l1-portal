@@ -21,6 +21,10 @@
     notifFilter: 'all',
     knownNotifIds: new Set(),
     notifTimer: null,
+    messageThreads: [],
+    activeMessageStaffId: null,
+    activeMessages: [],
+    unreadMessages: 0,
     adminUsers: [],
     userFilter: 'all',
     contracts: [],
@@ -94,8 +98,14 @@
     navDashboardBtn: document.getElementById('nav-dashboard-btn'),
     navNotifBtn: document.getElementById('nav-notif-btn'),
     sideNotifBadge: document.getElementById('side-notif-badge'),
+    navMessagesBtn: document.getElementById('nav-messages-btn'),
+    navMessagesLabel: document.getElementById('nav-messages-label'),
+    sideMsgBadge: document.getElementById('side-msg-badge'),
     headerNotifBtn: document.getElementById('header-notif-btn'),
     headerNotifBadge: document.getElementById('header-notif-badge'),
+    dashMsgBtn: document.getElementById('dash-msg-btn'),
+    dashMsgLabel: document.getElementById('dash-msg-label'),
+    dashMsgBadge: document.getElementById('dash-msg-badge'),
     dashNotifBtn: document.getElementById('dash-notif-btn'),
     dashNotifBadge: document.getElementById('dash-notif-badge'),
     notifBackdrop: document.getElementById('notif-backdrop'),
@@ -123,6 +133,26 @@
     viewSettings: document.getElementById('view-settings'),
     viewUsers: document.getElementById('view-users'),
     viewProfile: document.getElementById('view-profile'),
+    viewMessages: document.getElementById('view-messages'),
+
+    messagesBackBtn: document.getElementById('messages-back-btn'),
+    messagesRefreshBtn: document.getElementById('messages-refresh-btn'),
+    messagesPageTitle: document.getElementById('messages-page-title'),
+    messagesPageSub: document.getElementById('messages-page-sub'),
+    messagesShell: document.getElementById('messages-shell'),
+    messagesThreadsPane: document.getElementById('messages-threads-pane'),
+    messagesSearch: document.getElementById('messages-search'),
+    messagesThreadsList: document.getElementById('messages-threads-list'),
+    messagesThreadsEmpty: document.getElementById('messages-threads-empty'),
+    chatPartnerAvatar: document.getElementById('chat-partner-avatar'),
+    chatPartnerName: document.getElementById('chat-partner-name'),
+    chatPartnerSub: document.getElementById('chat-partner-sub'),
+    chatThreadBody: document.getElementById('chat-thread-body'),
+    chatEmpty: document.getElementById('chat-empty'),
+    chatQuickChips: document.getElementById('chat-quick-chips'),
+    chatForm: document.getElementById('chat-form'),
+    chatInput: document.getElementById('chat-input'),
+    chatSendBtn: document.getElementById('chat-send-btn'),
 
     profileBackBtn: document.getElementById('profile-back-btn'),
     profileAvatarPreview: document.getElementById('profile-avatar-preview'),
@@ -281,7 +311,8 @@
       els.viewSummary,
       els.viewSettings,
       els.viewUsers,
-      els.viewProfile
+      els.viewProfile,
+      els.viewMessages
     ].forEach((sec) => {
       if (sec) sec.classList.add('hidden');
     });
@@ -292,6 +323,8 @@
     els.contractorsTbody.innerHTML = '';
     els.summarySheet.innerHTML = '';
     els.notifList.innerHTML = '';
+    els.messagesThreadsList.innerHTML = '';
+    els.chatThreadBody.innerHTML = '';
     els.sideContractsList.innerHTML = '';
     els.sideActiveContractGroup.classList.add('hidden');
     els.sideQuickContractsGroup.classList.add('hidden');
@@ -432,6 +465,10 @@
 
     syncPermissionControls();
 
+    const msgLabel = isAdmin ? 'Staff Messages' : 'Message Admin';
+    if (els.navMessagesLabel) els.navMessagesLabel.textContent = msgLabel;
+    if (els.dashMsgLabel) els.dashMsgLabel.textContent = msgLabel;
+
     const pendingCount = state.adminUsers.filter((u) => u.status === 'pending').length;
     els.pendingUsersBadge.textContent = String(pendingCount);
     els.pendingUsersBadge.classList.toggle('hidden', !isAdmin || pendingCount === 0);
@@ -442,6 +479,7 @@
     if (viewName === 'contracts') return '#contracts';
     if (viewName === 'users') return '#users';
     if (viewName === 'profile') return '#profile';
+    if (viewName === 'messages') return '#messages';
     if (viewName === 'settings') {
       return state.editingContractId
         ? `#contract/${encodeURIComponent(state.editingContractId)}/settings`
@@ -496,6 +534,7 @@
       viewName !== 'contracts' &&
       viewName !== 'users' &&
       viewName !== 'profile' &&
+      viewName !== 'messages' &&
       !(viewName === 'settings' && !state.editingContractId);
     els.sideActiveContractGroup.classList.toggle('hidden', !inContract);
     if (inContract && state.activeContract) {
@@ -503,6 +542,7 @@
     }
 
     els.navDashboardBtn.classList.toggle('active', viewName === 'dashboard');
+    els.navMessagesBtn.classList.toggle('active', viewName === 'messages');
     els.navContractsBtn.classList.toggle('active', viewName === 'contracts');
     els.navAddContractBtn.classList.toggle('active', viewName === 'settings' && !state.editingContractId);
     els.navListBtn.classList.toggle('active', viewName === 'list' || viewName === 'summary');
@@ -532,6 +572,7 @@
 
   function switchView(viewName, options = {}) {
     els.appShell.classList.toggle('dashboard-active', viewName === 'dashboard');
+    els.appShell.classList.toggle('messages-active', viewName === 'messages');
     els.viewDashboard.classList.toggle('hidden', viewName !== 'dashboard');
     els.viewContracts.classList.toggle('hidden', viewName !== 'contracts');
     els.viewList.classList.toggle('hidden', viewName !== 'list');
@@ -540,11 +581,13 @@
     els.viewSettings.classList.toggle('hidden', viewName !== 'settings');
     els.viewUsers.classList.toggle('hidden', viewName !== 'users');
     els.viewProfile.classList.toggle('hidden', viewName !== 'profile');
+    els.viewMessages.classList.toggle('hidden', viewName !== 'messages');
 
     if (viewName === 'dashboard') state.currentRouteMode = 'dashboard';
     else if (viewName === 'contracts') state.currentRouteMode = 'contracts';
     else if (viewName === 'users') state.currentRouteMode = 'users';
     else if (viewName === 'profile') state.currentRouteMode = 'profile';
+    else if (viewName === 'messages') state.currentRouteMode = 'messages';
     else if (viewName === 'list') state.currentRouteMode = `list:${state.activeContractId}`;
     else if (viewName === 'settings') state.currentRouteMode = `settings:${state.editingContractId || 'new'}`;
     else if (viewName === 'summary') state.currentRouteMode = `summary:${state.activeContractId}:${state.summaryId || ''}`;
@@ -560,6 +603,17 @@
   }
 
   function renderHeader(viewName) {
+    if (viewName === 'messages') {
+      const isAdmin = Boolean(state.user && state.user.role === 'admin');
+      els.headerSheetBadge.textContent = 'DIRECT MESSAGES';
+      els.headerContractNo.textContent = isAdmin ? 'Admin Inbox' : 'Support Chat';
+      els.headerProjectTitle.textContent = isAdmin ? 'Staff Messages' : 'Message Admin';
+      els.headerRoadTitle.textContent = isAdmin
+        ? 'Communicate directly with staff members and respond to access requests.'
+        : 'Send direct messages or permission requests to the Portal Admin.';
+      return;
+    }
+
     if (viewName === 'profile') {
       els.headerSheetBadge.textContent = 'ACCOUNT PROFILE';
       els.headerContractNo.textContent = state.user && state.user.role === 'admin' ? 'Admin' : 'Staff';
@@ -1828,7 +1882,8 @@
     els.notifList.innerHTML = filtered
       .map((n) => {
         const isUnread = !readSet.has(n.id);
-        const icon = n.category === 'approval' ? '⏳' : n.category === 'alert' ? '⚠️' : '📋';
+        const icon =
+          n.category === 'approval' ? '⏳' : n.category === 'message' ? '💬' : n.category === 'alert' ? '⚠️' : '📋';
         const sevCls = n.severity === 'high' ? 'sev-high' : n.severity === 'medium' ? 'sev-medium' : 'sev-info';
         const timeStr = formatRelativeTime(n.timestamp);
         return `
@@ -1849,7 +1904,7 @@
   }
 
   async function loadNotifications(silent = true) {
-    if (!state.token || !hasPermission('canRead')) {
+    if (!state.token) {
       state.notifications = [];
       updateNotifBadges();
       return;
@@ -1858,9 +1913,11 @@
       const res = await api('/api/notifications');
       const list = res.notifications || [];
       if (silent && state.knownNotifIds.size > 0) {
-        const newApproval = list.find((n) => n.category === 'approval' && !state.knownNotifIds.has(n.id));
-        if (newApproval) {
-          showToast(`🔔 ${newApproval.title}: ${newApproval.message}`);
+        const newUrgent = list.find(
+          (n) => (n.category === 'approval' || n.category === 'message') && !state.knownNotifIds.has(n.id)
+        );
+        if (newUrgent) {
+          showToast(`${newUrgent.category === 'message' ? '💬' : '🔔'} ${newUrgent.title}: ${newUrgent.message}`);
         }
       }
       state.notifications = list;
@@ -1899,6 +1956,10 @@
     state.notifTimer = setInterval(async () => {
       if (!state.token) return;
       loadNotifications(true);
+      loadMessageSummary(true);
+      if (!els.viewMessages.classList.contains('hidden') && state.activeMessageStaffId) {
+        loadActiveThreadMessages(true);
+      }
       try {
         const me = await api('/api/auth/me');
         if (me && me.user) {
@@ -1934,6 +1995,8 @@
     const act = item.action || {};
     if (act.type === 'users') {
       await openUsersView();
+    } else if (act.type === 'messages') {
+      await openMessagesView(act.staffId || null);
     } else if (act.type === 'contract' && act.contractId) {
       await openContractList(act.contractId);
     } else if (act.type === 'settings' && act.contractId) {
@@ -1996,6 +2059,240 @@
     els.profileSaveBtn.disabled = isEnv;
   }
 
+  function updateMessageBadges() {
+    const unread = Number(state.unreadMessages || 0);
+    const label = unread > 99 ? '99+' : String(unread);
+    [els.sideMsgBadge, els.dashMsgBadge].forEach((badge) => {
+      if (!badge) return;
+      badge.textContent = label;
+      badge.classList.toggle('hidden', unread === 0);
+    });
+  }
+
+  async function loadMessageSummary(silent = true) {
+    if (!state.token) return;
+    try {
+      const res = await api('/api/messages/threads');
+      const prevUnread = Number(state.unreadMessages || 0);
+      state.messageThreads = res.threads || [];
+      state.unreadMessages = Number(res.totalUnread || 0);
+      updateMessageBadges();
+      if (!els.viewMessages.classList.contains('hidden')) {
+        renderMessageThreads();
+      }
+      if (!silent && prevUnread < state.unreadMessages) {
+        showToast('💬 You have a new message.');
+      }
+    } catch {
+      // background fetch failures are non-fatal
+    }
+  }
+
+  function renderMessageThreads() {
+    const isAdmin = Boolean(state.user && state.user.role === 'admin');
+    els.messagesShell.classList.toggle('single-pane', !isAdmin);
+    els.messagesThreadsPane.classList.toggle('hidden', !isAdmin);
+    if (!isAdmin) return;
+
+    const q = (els.messagesSearch.value || '').trim().toLowerCase();
+    const filtered = (state.messageThreads || []).filter((t) => {
+      if (!q) return true;
+      return (
+        String(t.title || '').toLowerCase().includes(q) ||
+        String(t.subtitle || '').toLowerCase().includes(q)
+      );
+    });
+
+    if (filtered.length === 0) {
+      els.messagesThreadsList.classList.add('hidden');
+      els.messagesThreadsEmpty.classList.remove('hidden');
+      els.messagesThreadsList.innerHTML = '';
+      return;
+    }
+
+    els.messagesThreadsList.classList.remove('hidden');
+    els.messagesThreadsEmpty.classList.add('hidden');
+
+    els.messagesThreadsList.innerHTML = filtered
+      .map((t) => {
+        const active = t.staffId === state.activeMessageStaffId;
+        const avatarHtml = t.avatarUrl && t.avatarUrl.startsWith('data:image/')
+          ? `<img src="${escapeHtml(t.avatarUrl)}" alt="" />`
+          : escapeHtml(getUserInitials(t.title, t.subtitle));
+        const preview = t.lastMessage
+          ? `${t.lastSenderRole === 'admin' ? 'You: ' : ''}${t.lastMessage}`
+          : 'No messages yet';
+        return `
+          <button type="button" class="msg-thread-btn ${active ? 'active' : ''}" data-thread-staff-id="${escapeHtml(t.staffId)}">
+            <span class="msg-thread-avatar">${avatarHtml}</span>
+            <span class="msg-thread-info">
+              <span class="msg-thread-top">
+                <span class="msg-thread-name">${escapeHtml(t.title)}</span>
+                ${t.unreadCount > 0 ? `<span class="msg-thread-unread">${t.unreadCount}</span>` : ''}
+              </span>
+              <span class="msg-thread-preview">${escapeHtml(preview)}</span>
+            </span>
+          </button>
+        `;
+      })
+      .join('');
+  }
+
+  function renderQuickChips() {
+    if (!els.chatQuickChips) return;
+    const isAdmin = Boolean(state.user && state.user.role === 'admin');
+    if (isAdmin && !state.activeMessageStaffId) {
+      els.chatQuickChips.classList.add('hidden');
+      els.chatQuickChips.innerHTML = '';
+      return;
+    }
+    const chips = isAdmin
+      ? ['Permissions updated — please refresh.', 'Approved! You can access it now.', 'Checking on this now.']
+      : ['Please grant me Read access.', 'Please grant me Edit permission.', 'Need help with L1 evaluation.'];
+    els.chatQuickChips.classList.remove('hidden');
+    els.chatQuickChips.innerHTML = chips
+      .map((txt) => `<button type="button" class="chat-quick-chip" data-quick-msg="${escapeHtml(txt)}">${escapeHtml(txt)}</button>`)
+      .join('');
+  }
+
+  function renderChatThreadHeader() {
+    const isAdmin = Boolean(state.user && state.user.role === 'admin');
+    if (!isAdmin) {
+      const adminThread = (state.messageThreads || [])[0] || null;
+      const adminName = adminThread && adminThread.title ? adminThread.title : 'Portal Administrator';
+      const adminSub = adminThread && adminThread.subtitle ? adminThread.subtitle : 'Direct support & permission requests';
+      renderAvatarInto(els.chatPartnerAvatar, {
+        fullName: adminName,
+        email: adminSub,
+        avatarUrl: adminThread ? adminThread.avatarUrl : ''
+      });
+      els.chatPartnerName.textContent = adminName;
+      els.chatPartnerSub.textContent = adminSub;
+      els.chatInput.placeholder = `Write a message to ${adminName}...`;
+      els.chatForm.classList.remove('hidden');
+      renderQuickChips();
+      return;
+    }
+
+    const thread = (state.messageThreads || []).find((t) => t.staffId === state.activeMessageStaffId);
+    if (!thread) {
+      els.chatPartnerAvatar.textContent = '💬';
+      els.chatPartnerName.textContent = 'Select a Staff Member';
+      els.chatPartnerSub.textContent = 'Choose a conversation on the left to read and reply.';
+      els.chatForm.classList.add('hidden');
+      renderQuickChips();
+      return;
+    }
+
+    renderAvatarInto(els.chatPartnerAvatar, {
+      fullName: thread.title,
+      email: thread.subtitle,
+      avatarUrl: thread.avatarUrl
+    });
+    els.chatPartnerName.textContent = thread.title;
+    els.chatPartnerSub.textContent = thread.subtitle || 'Staff Member';
+    els.chatInput.placeholder = `Reply to ${thread.title}...`;
+    els.chatForm.classList.remove('hidden');
+    renderQuickChips();
+  }
+
+  function formatChatDay(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    const today = new Date();
+    const yest = new Date(today);
+    yest.setDate(today.getDate() - 1);
+    if (d.toDateString() === today.toDateString()) return 'Today';
+    if (d.toDateString() === yest.toDateString()) return 'Yesterday';
+    return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function renderChatMessages() {
+    const msgs = state.activeMessages || [];
+    const myRole = state.user && state.user.role === 'admin' ? 'admin' : 'staff';
+
+    if (msgs.length === 0) {
+      els.chatThreadBody.classList.add('hidden');
+      els.chatEmpty.classList.remove('hidden');
+      els.chatThreadBody.innerHTML = '';
+      return;
+    }
+
+    els.chatThreadBody.classList.remove('hidden');
+    els.chatEmpty.classList.add('hidden');
+
+    let lastDay = '';
+    const htmlParts = [];
+    for (const m of msgs) {
+      const dayLabel = formatChatDay(m.createdAt);
+      if (dayLabel && dayLabel !== lastDay) {
+        lastDay = dayLabel;
+        htmlParts.push(`<div class="chat-date-divider">${escapeHtml(dayLabel)}</div>`);
+      }
+      const mine = m.senderRole === myRole;
+      const timeStr = m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      const who = mine ? 'You' : m.senderName || (m.senderRole === 'admin' ? 'Admin' : 'Staff');
+      const isReadByOther = myRole === 'admin' ? m.readByStaff : m.readByAdmin;
+      const receiptHtml = mine
+        ? `<span class="chat-receipt">${isReadByOther ? '✓✓ Read' : '✓ Sent'}</span>`
+        : '';
+      htmlParts.push(`
+        <div class="chat-msg-row ${mine ? 'mine' : 'theirs'}">
+          <div class="chat-msg-bubble">${escapeHtml(m.text)}</div>
+          <div class="chat-msg-meta">${escapeHtml(who)}${timeStr ? ` · ${escapeHtml(timeStr)}` : ''} ${receiptHtml}</div>
+        </div>
+      `);
+    }
+    els.chatThreadBody.innerHTML = htmlParts.join('');
+    els.chatThreadBody.scrollTop = els.chatThreadBody.scrollHeight;
+  }
+
+  async function loadActiveThreadMessages(silent = false) {
+    if (!state.activeMessageStaffId) {
+      state.activeMessages = [];
+      renderChatThreadHeader();
+      renderChatMessages();
+      return;
+    }
+    try {
+      const res = await api(`/api/messages/thread/${encodeURIComponent(state.activeMessageStaffId)}`);
+      state.activeMessages = res.messages || [];
+      renderChatThreadHeader();
+      renderChatMessages();
+      await loadMessageSummary(true);
+      loadNotifications(true);
+    } catch (err) {
+      if (!silent && err.message !== 'Authentication required') {
+        showToast(err.message, true);
+      }
+    }
+  }
+
+  async function openMessagesView(targetStaffId = null, options = {}) {
+    const isAdmin = Boolean(state.user && state.user.role === 'admin');
+    els.messagesPageTitle.textContent = isAdmin ? 'Staff Messages' : 'Message Admin';
+    els.messagesPageSub.textContent = isAdmin
+      ? 'Read messages from staff members and reply directly.'
+      : 'Send a direct message or permission request to the Portal Admin.';
+
+    switchView('messages', options);
+    await loadMessageSummary(true);
+
+    if (!isAdmin) {
+      state.activeMessageStaffId = state.user ? state.user.id : null;
+    } else if (targetStaffId) {
+      state.activeMessageStaffId = targetStaffId;
+    } else if (
+      !state.activeMessageStaffId ||
+      !state.messageThreads.some((t) => t.staffId === state.activeMessageStaffId)
+    ) {
+      state.activeMessageStaffId = state.messageThreads.length > 0 ? state.messageThreads[0].staffId : null;
+    }
+
+    renderMessageThreads();
+    await loadActiveThreadMessages();
+  }
+
   function openProfileView(options = {}) {
     const user = state.user || {};
     state.profileDraftAvatar = user.avatarUrl || '';
@@ -2032,6 +2329,11 @@
 
     if (raw === 'profile') {
       openProfileView({ skipHistory: true });
+      return;
+    }
+
+    if (raw === 'messages') {
+      await openMessagesView(null, { skipHistory: true });
       return;
     }
 
@@ -2151,6 +2453,7 @@
       loadAdminUsers(false);
     }
     loadNotifications(false);
+    loadMessageSummary(true);
     startNotifPolling();
     if (forceDashboard || !window.location.hash) {
       pushRoute('dashboard', true);
@@ -2323,6 +2626,11 @@
     state.user = null;
     state.notifications = [];
     state.knownNotifIds = new Set();
+    state.messageThreads = [];
+    state.activeMessageStaffId = null;
+    state.activeMessages = [];
+    state.unreadMessages = 0;
+    updateMessageBadges();
     state.adminUsers = [];
     state.contracts = [];
     state.activeContractId = null;
@@ -2422,6 +2730,56 @@
   els.navNotifBtn.addEventListener('click', openNotifDrawer);
   els.headerNotifBtn.addEventListener('click', openNotifDrawer);
   els.dashNotifBtn.addEventListener('click', openNotifDrawer);
+  els.navMessagesBtn.addEventListener('click', async () => {
+    if (!confirmDiscardIfDirty()) return;
+    await openMessagesView();
+  });
+  els.dashMsgBtn.addEventListener('click', async () => {
+    if (!confirmDiscardIfDirty()) return;
+    await openMessagesView();
+  });
+  els.messagesBackBtn.addEventListener('click', async () => {
+    await openDashboard();
+  });
+  els.messagesRefreshBtn.addEventListener('click', async () => {
+    await loadMessageSummary(true);
+    await loadActiveThreadMessages();
+  });
+  els.messagesSearch.addEventListener('input', renderMessageThreads);
+  els.messagesThreadsList.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-thread-staff-id]');
+    if (!btn) return;
+    state.activeMessageStaffId = btn.dataset.threadStaffId;
+    renderMessageThreads();
+    await loadActiveThreadMessages();
+  });
+  els.chatQuickChips.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-quick-msg]');
+    if (!btn) return;
+    els.chatInput.value = btn.dataset.quickMsg || '';
+    els.chatInput.focus();
+  });
+
+  els.chatForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = els.chatInput.value.trim();
+    const staffId = state.activeMessageStaffId || (state.user && state.user.role !== 'admin' ? state.user.id : null);
+    if (!text || !staffId) return;
+    try {
+      els.chatSendBtn.disabled = true;
+      await api(`/api/messages/thread/${encodeURIComponent(staffId)}`, {
+        method: 'POST',
+        body: JSON.stringify({ text })
+      });
+      els.chatInput.value = '';
+      await loadActiveThreadMessages();
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      els.chatSendBtn.disabled = false;
+      els.chatInput.focus();
+    }
+  });
   els.notifCloseBtn.addEventListener('click', closeNotifDrawer);
   els.notifBackdrop.addEventListener('click', closeNotifDrawer);
 

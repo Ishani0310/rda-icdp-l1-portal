@@ -594,6 +594,49 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
       200
     );
 
+    // 5c. Staff <-> Admin Direct Messaging (works even when Staff has No contract permissions)
+    const staffSendMsg = await fetch(`${base}/api/messages/thread/${staffId}`, {
+      method: 'POST',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Hello Admin, please enable Read permission for my account.' })
+    }).then((r) => r.json());
+    assert.equal(staffSendMsg.ok, true);
+    assert.equal(staffSendMsg.message.senderRole, 'staff');
+
+    // Staff cannot read or post to another user's thread
+    const forbiddenThread = await fetch(`${base}/api/messages/thread/other-user-id`, {
+      headers: staffHeaders
+    });
+    assert.equal(forbiddenThread.status, 403);
+
+    // Admin sees unread thread and notification, reads thread, and replies
+    const adminThreadsBefore = await fetch(`${base}/api/messages/threads`, { headers: adminHeaders }).then((r) => r.json());
+    assert.equal(adminThreadsBefore.totalUnread, 1);
+
+    const adminMsgNotifs = await fetch(`${base}/api/notifications`, { headers: adminHeaders }).then((r) => r.json());
+    assert.equal(adminMsgNotifs.notifications.some((n) => n.category === 'message'), true);
+
+    const adminReadThread = await fetch(`${base}/api/messages/thread/${staffId}`, {
+      headers: adminHeaders
+    }).then((r) => r.json());
+    assert.equal(adminReadThread.messages.length, 1);
+
+    const adminReply = await fetch(`${base}/api/messages/thread/${staffId}`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ text: 'Sure Nimal, updating your permissions now!' })
+    }).then((r) => r.json());
+    assert.equal(adminReply.ok, true);
+    assert.equal(adminReply.message.senderRole, 'admin');
+
+    const staffThreadsAfter = await fetch(`${base}/api/messages/threads`, { headers: staffHeaders }).then((r) => r.json());
+    assert.equal(staffThreadsAfter.totalUnread, 1);
+
+    const staffReadThread = await fetch(`${base}/api/messages/thread/${staffId}`, {
+      headers: staffHeaders
+    }).then((r) => r.json());
+    assert.equal(staffReadThread.messages.length, 2);
+
     // 6. Rejecting user revokes active session immediately and blocks login
     const rejectRes = await fetch(`${base}/api/admin/users/${staffId}/reject`, {
       method: 'POST',

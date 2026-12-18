@@ -448,10 +448,60 @@ app.get('/api/dashboard', requireAuth, async (req, res, next) => {
 app.get('/api/notifications', requireAuth, async (req, res, next) => {
   try {
     const isAdmin = Boolean(req.user && req.user.role === 'admin');
-    const notifications = await storage.getNotifications({ isAdmin });
+    const canRead = isAdmin || Boolean(req.user && req.user.permissions && req.user.permissions.canRead);
+    const notifications = await storage.getNotifications({
+      isAdmin,
+      userId: req.user.id,
+      canRead
+    });
     res.json({ ok: true, notifications });
   } catch (err) {
     next(err);
+  }
+});
+
+// Staff <-> Admin Direct Messaging
+app.get('/api/messages/threads', requireAuth, async (req, res, next) => {
+  try {
+    const threads = await storage.listMessageThreads({ currentUser: req.user });
+    const totalUnread = threads.reduce((sum, t) => sum + Number(t.unreadCount || 0), 0);
+    res.json({ ok: true, threads, totalUnread });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get('/api/messages/thread/:staffId', requireAuth, async (req, res, next) => {
+  try {
+    const messages = await storage.getThreadMessages({
+      staffId: req.params.staffId,
+      currentUser: req.user
+    });
+    res.json({ ok: true, messages });
+  } catch (err) {
+    if (err && err.code === 'FORBIDDEN') {
+      return res.status(403).json({ error: err.message });
+    }
+    return next(err);
+  }
+});
+
+app.post('/api/messages/thread/:staffId', requireAuth, async (req, res, next) => {
+  try {
+    const message = await storage.createMessage({
+      staffId: req.params.staffId,
+      senderUser: req.user,
+      text: req.body && req.body.text
+    });
+    res.status(201).json({ ok: true, message });
+  } catch (err) {
+    if (err && err.code === 'FORBIDDEN') {
+      return res.status(403).json({ error: err.message });
+    }
+    if (err && err.code === 'VALIDATION') {
+      return res.status(400).json({ error: err.message });
+    }
+    return next(err);
   }
 });
 
