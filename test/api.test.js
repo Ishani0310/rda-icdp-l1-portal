@@ -370,7 +370,7 @@ test('Full Contract & Contractor CRUD, validation, comments/flags, cascading del
     assert.equal(profileStillExists.profile.fixedFields.address, 'Colombo 05');
 
     // Static UI assets
-    for (const asset of ['/', '/app.js', '/l1-schema.js', '/styles.css']) {
+    for (const asset of ['/', '/app.js', '/l1-schema.js', '/styles.css', '/rda-infrastructure-bg.jpg']) {
       const res = await fetch(`${base}${asset}`);
       assert.equal(res.status, 200, `Expected 200 for ${asset}`);
     }
