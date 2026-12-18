@@ -159,7 +159,7 @@ app.get('*', (req, res) => {
 
 async function start() {
   const status = await storage.initStorage();
-  app.listen(PORT, () => {
+  app.listen(PORT, '0.0.0.0', () => {
     console.log(`L1 Evaluation Form Portal running on http://localhost:${PORT} [${status.connectionLabel}]`);
   });
 }

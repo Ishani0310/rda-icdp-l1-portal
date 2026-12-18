@@ -11,6 +11,7 @@
 
   const state = {
     token: localStorage.getItem('l1_portal_token') || '',
+    authRequired: false,
     contracts: [],
     activeContractId: null,
     activeContract: null,
@@ -20,7 +21,8 @@
     activeSectionIndex: 0,
     formData: createEmptyFormData(),
     summaryId: null,
-    currentRouteMode: 'contracts'
+    currentRouteMode: 'contracts',
+    isDirty: false
   };
 
   const els = {
@@ -45,6 +47,8 @@
     sideActiveContractTag: document.getElementById('side-active-contract-tag'),
     sideQuickContractsGroup: document.getElementById('side-quick-contracts-group'),
     sideContractsList: document.getElementById('side-contracts-list'),
+    sideAuthGroup: document.getElementById('side-auth-group'),
+    navLogoutBtn: document.getElementById('nav-logout-btn'),
 
     navContractsBtn: document.getElementById('nav-contracts-btn'),
     navListBtn: document.getElementById('nav-list-btn'),
@@ -98,9 +102,8 @@
     settingsFieldsContainer: document.getElementById('settings-fields-container')
   };
 
-  function createEmptyFormData(defaultContractorNumber = '') {
+  function createEmptyFormData() {
     const obj = {
-      contractorNumber: defaultContractorNumber,
       qualification: 'Pending',
       comments: {},
       flags: {}
@@ -108,20 +111,11 @@
     for (const sec of SECTIONS) {
       for (const f of sec.fields) {
         if (f.type !== 'computed' && !(f.key in obj)) {
-          obj[f.key] = f.key === 'contractorNumber' ? defaultContractorNumber : '';
+          obj[f.key] = '';
         }
       }
     }
     return obj;
-  }
-
-  function getNextContractorNumber() {
-    let maxNum = 0;
-    for (const c of state.contractors) {
-      const n = toNum(c.contractorNumber);
-      if (n !== null && n > maxNum) maxNum = Math.trunc(n);
-    }
-    return maxNum + 1;
   }
 
   function formatNumber(val, decimals = 2) {
@@ -213,11 +207,20 @@
   function openSidebar() {
     els.leftSidebar.classList.add('open');
     els.sidebarBackdrop.classList.remove('hidden');
+    els.sidebarOpenBtn.setAttribute('aria-expanded', 'true');
   }
 
   function closeSidebar() {
     els.leftSidebar.classList.remove('open');
     els.sidebarBackdrop.classList.add('hidden');
+    els.sidebarOpenBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function confirmDiscardIfDirty() {
+    if (!state.isDirty) return true;
+    const ok = window.confirm('You have unsaved changes. Leave without saving?');
+    if (ok) state.isDirty = false;
+    return ok;
   }
 
   function renderSidebar(viewName) {
@@ -331,6 +334,18 @@
       els.contractsEmpty.classList.remove('hidden');
       els.contractsGrid.classList.add('hidden');
       els.contractsGrid.innerHTML = '';
+      if (state.contracts.length > 0 && query) {
+        els.contractsEmpty.innerHTML = `
+          <h3>No matching contracts found</h3>
+          <p>No Contract Number or project matches "<strong>${escapeHtml(query)}</strong>".</p>
+          <button type="button" class="btn btn-secondary" id="clear-contract-search-btn">Clear Search</button>
+        `;
+      } else {
+        els.contractsEmpty.innerHTML = `
+          <h3>No Contract Numbers added yet</h3>
+          <p>Click <strong>+ Add New Contract</strong> to enter a Contract Number and start adding contractors.</p>
+        `;
+      }
       return;
     }
 
@@ -365,7 +380,6 @@
     const filtered = state.contractors.filter((c) => {
       if (!query) return true;
       return (
-        String(c.contractorNumber ?? '').toLowerCase().includes(query) ||
         String(c.bidderName || '').toLowerCase().includes(query) ||
         String(c.cidaRegNo || '').toLowerCase().includes(query) ||
         String(c.grade || '').toLowerCase().includes(query)
@@ -387,6 +401,18 @@
       els.contractorsEmpty.classList.remove('hidden');
       els.contractorsTableWrap.classList.add('hidden');
       els.contractorsTbody.innerHTML = '';
+      if (state.contractors.length > 0 && query) {
+        els.contractorsEmpty.innerHTML = `
+          <h3>No matching contractors found</h3>
+          <p>No contractor matches "<strong>${escapeHtml(query)}</strong>".</p>
+          <button type="button" class="btn btn-secondary" id="clear-contractor-search-btn">Clear Search</button>
+        `;
+      } else {
+        els.contractorsEmpty.innerHTML = `
+          <h3>No contractors entered for this Contract Number yet</h3>
+          <p>Click <strong>+ Add Contractor</strong> to enter the first contractor.</p>
+        `;
+      }
       return;
     }
 
@@ -405,12 +431,11 @@
 
         return `
           <tr>
-            <td data-label="Contractor No."><span class="contractor-num-pill">No. ${escapeHtml(c.contractorNumber ?? '—')}</span></td>
+            <td data-label="Rank"><strong>${c.rank ? `#${c.rank}` : '—'}</strong></td>
             <td data-label="Contractor Name">
               <strong>${escapeHtml(c.bidderName)}</strong>
               <div class="muted">${escapeHtml(c.address || '')}</div>
             </td>
-            <td data-label="Rank"><strong>${c.rank ? `#${c.rank}` : '—'}</strong></td>
             <td data-label="CIDA / Grade">${escapeHtml(c.cidaRegNo || '—')} ${c.grade ? `(${escapeHtml(c.grade)})` : ''}</td>
             <td data-label="Liquid Asset (Mn)">${c.liquidAssetAvailable !== null ? `${formatNumber(c.liquidAssetAvailable)} Mn` : '—'}</td>
             <td data-label="Sub Total 1 (Rs)"><strong>${c.subTotal1 !== null ? formatNumber(c.subTotal1) : '—'}</strong></td>
@@ -438,10 +463,10 @@
     if (!state.activeContractId) return;
     state.editingId = null;
     state.activeSectionIndex = 0;
-    const nextNum = getNextContractorNumber();
-    state.formData = createEmptyFormData(nextNum);
+    state.isDirty = false;
+    state.formData = createEmptyFormData();
     state.currentRouteMode = `new:${state.activeContractId}`;
-    els.formPageTitle.textContent = `Add Contractor No. ${nextNum}`;
+    els.formPageTitle.textContent = 'Add New Contractor';
     renderForm();
     switchView('form');
   }
@@ -451,13 +476,14 @@
     if (!found) return;
     state.editingId = id;
     state.activeSectionIndex = 0;
+    state.isDirty = false;
     const copy = createEmptyFormData();
     Object.assign(copy, found);
     copy.comments = Object.assign({}, found.comments || {});
     copy.flags = Object.assign({}, found.flags || {});
     state.formData = copy;
     state.currentRouteMode = `edit:${state.activeContractId}:${id}`;
-    els.formPageTitle.textContent = `Edit Contractor No. ${found.contractorNumber ?? ''}: ${found.bidderName}`;
+    els.formPageTitle.textContent = `Edit: ${found.bidderName}`;
     renderForm();
     switchView('form');
   }
@@ -521,9 +547,9 @@
 
       let inputHtml = '';
       if (field.type === 'computed') {
-        let displayVal = '—';
+        let displayVal = field.key === 'rank' ? 'Calculated on save' : '—';
         if (rawVal !== null && rawVal !== undefined) {
-          if (field.isInteger) displayVal = String(rawVal);
+          if (field.isInteger) displayVal = `#${rawVal}`;
           else if (field.isPercent) displayVal = `${formatNumber(rawVal)}%`;
           else displayVal = `${formatNumber(rawVal)}${field.unit ? ` ${field.unit}` : ''}`;
         } else if (field.key === 'rank' && state.editingId) {
@@ -659,17 +685,6 @@
   async function saveCurrentForm() {
     if (!state.activeContractId) return;
 
-    const num = toNum(state.formData.contractorNumber);
-    if (num === null || !Number.isInteger(num) || num < 1) {
-      state.activeSectionIndex = 0;
-      renderForm();
-      pushRoute('form');
-      showToast('Please enter a valid Contractor Number (1, 2, 3...).', true);
-      const numInput = els.formFieldsContainer.querySelector('[data-field-key="contractorNumber"]');
-      if (numInput) numInput.focus();
-      return;
-    }
-
     if (!state.formData.bidderName || !String(state.formData.bidderName).trim()) {
       state.activeSectionIndex = 0;
       renderForm();
@@ -693,8 +708,9 @@
           method: 'POST',
           body: JSON.stringify(state.formData)
         });
-        showToast(`Contractor No. ${num} saved successfully.`);
+        showToast('New contractor saved successfully.');
       }
+      state.isDirty = false;
       await loadContracts();
       await loadContractWorkspace(state.activeContractId);
       switchView('list');
@@ -707,7 +723,7 @@
     const c = state.contractors.find((item) => item.id === id);
     if (!c) return;
     state.summaryId = id;
-    els.summaryTitle.textContent = `Contractor No. ${c.contractorNumber ?? '—'} — ${c.bidderName}`;
+    els.summaryTitle.textContent = `L1 Summary: ${c.bidderName}`;
 
     const cfg = state.activeContract || DEFAULT_CONFIG;
     const sectionsHtml = SECTIONS.map((sec) => {
@@ -724,6 +740,13 @@
           }
           const reqDisplay = getFieldRequirementDisplay(f, cfg);
           const comment = c.comments && c.comments[f.key] ? `<div class="muted">Note: ${escapeHtml(c.comments[f.key])}</div>` : '';
+          const flag = c.flags && c.flags[f.key];
+          const flagBadge =
+            flag === 'issue'
+              ? '<span class="pill pill-fail" style="margin-left:6px;">Issue</span>'
+              : flag === 'highlight'
+                ? '<span class="pill pill-warn" style="margin-left:6px;">Highlighted</span>'
+                : '';
           const status = evaluateFieldStatus(f, val, cfg);
           const badge =
             status === 'pass'
@@ -739,7 +762,7 @@
               <td>Row ${f.row}</td>
               <td>${escapeHtml(f.label)}</td>
               <td>${escapeHtml(reqDisplay || '—')}</td>
-              <td><strong>${escapeHtml(display)}</strong>${comment}</td>
+              <td><strong>${escapeHtml(display)}</strong>${flagBadge}${comment}</td>
               <td>${badge}</td>
             </tr>
           `;
@@ -773,7 +796,6 @@
       </div>
 
       <div class="summary-meta-grid">
-        <div><span class="muted">Contractor No.</span><br><strong>No. ${escapeHtml(c.contractorNumber ?? '—')}</strong></div>
         <div><span class="muted">Contractor Name</span><br><strong>${escapeHtml(c.bidderName)}</strong></div>
         <div><span class="muted">Qualification</span><br><strong>${escapeHtml(c.qualification || 'Pending')}</strong></div>
         <div><span class="muted">Sub Total 1 (Rs)</span><br><strong>${formatNumber(c.subTotal1)}</strong></div>
@@ -788,6 +810,7 @@
 
   function openSettings(contractId = null, options = {}) {
     state.editingContractId = contractId || null;
+    state.isDirty = false;
     const found = contractId ? state.contracts.find((c) => c.id === contractId) || state.activeContract : null;
     const cfg = found || JSON.parse(JSON.stringify(DEFAULT_CONFIG));
     const reqs = cfg.requirements || {};
@@ -819,6 +842,18 @@
         inputEl = `<input type="text" class="field-control" data-cfg-key="${escapeHtml(f.key)}" data-cfg-req="${f.reqKey ? '1' : '0'}" value="${escapeHtml(valStr)}" ${f.required ? 'required' : ''} />`;
       }
 
+      const previewHtml =
+        f.type === 'number'
+          ? `<div class="formatted-preview" data-cfg-preview="${escapeHtml(f.key)}">${
+              toNum(val) !== null ? `Formatted: ${formatNumber(val)}` : ''
+            }</div>`
+          : '';
+
+      const autoSubBtn =
+        f.key === 'engineerEstimateSubTotal1'
+          ? `<div class="field-extras"><button type="button" id="auto-calc-est-btn" class="btn btn-sm btn-secondary">Auto-calculate from Estimate − Contingencies − Provisional Sum</button></div>`
+          : '';
+
       html.push(`
         <div class="field-card">
           <div class="field-head">
@@ -828,6 +863,8 @@
             </div>
           </div>
           <div class="field-input-row">${inputEl}</div>
+          ${previewHtml}
+          ${autoSubBtn}
         </div>
       `);
     }
@@ -880,6 +917,7 @@
         targetContractId = res.contract.id;
         showToast(`Contract "${res.contract.contractNumber}" created.`);
       }
+      state.isDirty = false;
       await loadContracts();
       await openContractList(targetContractId);
     } catch (err) {
@@ -940,12 +978,11 @@
         const idx = Math.max(0, Math.min(SECTIONS.length - 1, (Number(newMatch[1]) || 1) - 1));
         if (state.currentRouteMode !== `new:${contractId}`) {
           state.editingId = null;
-          const nextNum = getNextContractorNumber();
-          state.formData = createEmptyFormData(nextNum);
+          state.formData = createEmptyFormData();
           state.currentRouteMode = `new:${contractId}`;
         }
         state.activeSectionIndex = idx;
-        els.formPageTitle.textContent = `Add Contractor No. ${state.formData.contractorNumber || getNextContractorNumber()}`;
+        els.formPageTitle.textContent = 'Add New Contractor';
         renderForm();
         switchView('form', { skipHistory: true });
         return;
@@ -969,7 +1006,7 @@
           state.currentRouteMode = `edit:${contractId}:${id}`;
         }
         state.activeSectionIndex = idx;
-        els.formPageTitle.textContent = `Edit Contractor No. ${found.contractorNumber ?? ''}: ${found.bidderName}`;
+        els.formPageTitle.textContent = `Edit: ${found.bidderName}`;
         renderForm();
         switchView('form', { skipHistory: true });
         return;
@@ -984,9 +1021,11 @@
 
   async function init() {
     const health = await fetch('/api/health').then((r) => r.json());
+    state.authRequired = Boolean(health.authRequired);
+    els.sideAuthGroup.classList.toggle('hidden', !state.authRequired);
     updateStoragePill(health.storage);
 
-    if (health.authRequired && !state.token) {
+    if (state.authRequired && !state.token) {
       showLogin();
       return;
     }
@@ -1036,23 +1075,63 @@
   els.sidebarCloseBtn.addEventListener('click', closeSidebar);
   els.sidebarBackdrop.addEventListener('click', closeSidebar);
 
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && els.leftSidebar.classList.contains('open')) {
+      closeSidebar();
+    }
+  });
+
+  document.addEventListener(
+    'wheel',
+    (e) => {
+      if (document.activeElement && document.activeElement.type === 'number') {
+        document.activeElement.blur();
+      }
+    },
+    { passive: true }
+  );
+
+  window.addEventListener('beforeunload', (e) => {
+    if (state.isDirty) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+
+  els.navLogoutBtn.addEventListener('click', () => {
+    if (!confirmDiscardIfDirty()) return;
+    state.token = '';
+    localStorage.removeItem('l1_portal_token');
+    closeSidebar();
+    showLogin();
+  });
+
   els.sideContractsList.addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-side-contract-id]');
     if (!btn) return;
+    if (!confirmDiscardIfDirty()) return;
     await openContractList(btn.dataset.sideContractId);
   });
 
   els.navContractsBtn.addEventListener('click', () => {
+    if (!confirmDiscardIfDirty()) return;
     state.activeContractId = null;
     state.activeContract = null;
     switchView('contracts');
   });
 
-  els.navListBtn.addEventListener('click', () => switchView('list'));
-  els.backToListBtn.addEventListener('click', () => switchView('list'));
+  els.navListBtn.addEventListener('click', () => {
+    if (!confirmDiscardIfDirty()) return;
+    switchView('list');
+  });
+  els.backToListBtn.addEventListener('click', () => {
+    if (!confirmDiscardIfDirty()) return;
+    switchView('list');
+  });
   els.summaryBackBtn.addEventListener('click', () => switchView('list'));
 
   els.settingsBackBtn.addEventListener('click', () => {
+    if (!confirmDiscardIfDirty()) return;
     if (state.editingContractId && state.activeContractId === state.editingContractId) {
       switchView('list');
     } else {
@@ -1060,6 +1139,7 @@
     }
   });
   els.settingsCancelBtn.addEventListener('click', () => {
+    if (!confirmDiscardIfDirty()) return;
     if (state.editingContractId && state.activeContractId === state.editingContractId) {
       switchView('list');
     } else {
@@ -1067,16 +1147,44 @@
     }
   });
 
-  els.navAddContractBtn.addEventListener('click', () => openSettings(null));
-  els.contractsNewBtn.addEventListener('click', () => openSettings(null));
-  els.navSettingsBtn.addEventListener('click', () => openSettings(state.activeContractId));
+  els.navAddContractBtn.addEventListener('click', () => {
+    if (!confirmDiscardIfDirty()) return;
+    openSettings(null);
+  });
+  els.contractsNewBtn.addEventListener('click', () => {
+    if (!confirmDiscardIfDirty()) return;
+    openSettings(null);
+  });
+  els.navSettingsBtn.addEventListener('click', () => {
+    if (!confirmDiscardIfDirty()) return;
+    openSettings(state.activeContractId);
+  });
   els.openSettingsInlineBtn.addEventListener('click', () => openSettings(state.activeContractId));
 
-  els.navAddBtn.addEventListener('click', openNewForm);
+  els.navAddBtn.addEventListener('click', () => {
+    if (!confirmDiscardIfDirty()) return;
+    openNewForm();
+  });
   els.listAddContractorBtn.addEventListener('click', openNewForm);
 
   els.contractSearchInput.addEventListener('input', renderContractsGrid);
   els.searchInput.addEventListener('input', renderContractorsList);
+
+  els.contractsEmpty.addEventListener('click', (e) => {
+    if (e.target && e.target.id === 'clear-contract-search-btn') {
+      els.contractSearchInput.value = '';
+      renderContractsGrid();
+      els.contractSearchInput.focus();
+    }
+  });
+
+  els.contractorsEmpty.addEventListener('click', (e) => {
+    if (e.target && e.target.id === 'clear-contractor-search-btn') {
+      els.searchInput.value = '';
+      renderContractorsList();
+      els.searchInput.focus();
+    }
+  });
 
   els.contractsGrid.addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-contract-action]');
@@ -1114,8 +1222,8 @@
     else if (action === 'summary') openSummary(id);
     else if (action === 'delete') {
       const target = state.contractors.find((c) => c.id === id);
-      const name = target ? `No. ${target.contractorNumber} (${target.bidderName})` : 'this contractor';
-      if (!window.confirm(`Delete ${name}? This cannot be undone.`)) return;
+      const name = target ? target.bidderName : 'this contractor';
+      if (!window.confirm(`Delete "${name}"? This cannot be undone.`)) return;
       try {
         await api(`/api/contracts/${encodeURIComponent(state.activeContractId)}/contractors/${encodeURIComponent(id)}`, {
           method: 'DELETE'
@@ -1166,9 +1274,11 @@
     const fieldKey = e.target.dataset.fieldKey;
     const commentKey = e.target.dataset.commentKey;
     if (fieldKey) {
+      state.isDirty = true;
       state.formData[fieldKey] = e.target.value;
       refreshLiveCalculations();
     } else if (commentKey) {
+      state.isDirty = true;
       state.formData.comments = state.formData.comments || {};
       state.formData.comments[commentKey] = e.target.value;
     }
@@ -1178,9 +1288,11 @@
     const fieldKey = e.target.dataset.fieldKey;
     const flagKey = e.target.dataset.flagKey;
     if (fieldKey) {
+      state.isDirty = true;
       state.formData[fieldKey] = e.target.value;
       refreshLiveCalculations();
     } else if (flagKey) {
+      state.isDirty = true;
       state.formData.flags = state.formData.flags || {};
       state.formData.flags[flagKey] = e.target.value;
       const card = els.formFieldsContainer.querySelector(`[data-card-key="${flagKey}"]`);
@@ -1189,6 +1301,44 @@
         if (e.target.value === 'highlight') card.classList.add('flag-highlight');
         if (e.target.value === 'issue') card.classList.add('flag-issue');
       }
+    }
+  });
+
+  els.settingsFieldsContainer.addEventListener('input', (e) => {
+    const cfgKey = e.target.dataset.cfgKey;
+    if (!cfgKey) return;
+    state.isDirty = true;
+    if (e.target.type === 'number') {
+      const prev = els.settingsFieldsContainer.querySelector(`[data-cfg-preview="${cfgKey}"]`);
+      if (prev) {
+        const n = toNum(e.target.value);
+        prev.textContent = n !== null ? `Formatted: ${formatNumber(n)}` : '';
+      }
+    }
+  });
+
+  els.settingsFieldsContainer.addEventListener('click', (e) => {
+    if (!e.target || e.target.id !== 'auto-calc-est-btn') return;
+    const getVal = (k) => {
+      const el = els.settingsFieldsContainer.querySelector(`[data-cfg-key="${k}"]`);
+      return el ? toNum(el.value) || 0 : 0;
+    };
+    const total = getVal('engineerEstimateWithPs');
+    const phys = getVal('engineerEstimatePhysicalCont');
+    const price = getVal('engineerEstimatePriceCont');
+    const ps = getVal('engineerEstimateProvisionalSum');
+    if (total <= 0) {
+      showToast("Enter Engineer's Estimate with PS & Contingencies first.", true);
+      return;
+    }
+    const subTotal1 = Math.round((total - phys - price - ps + Number.EPSILON) * 100) / 100;
+    const subInput = els.settingsFieldsContainer.querySelector('[data-cfg-key="engineerEstimateSubTotal1"]');
+    if (subInput) {
+      subInput.value = String(subTotal1);
+      state.isDirty = true;
+      const prev = els.settingsFieldsContainer.querySelector('[data-cfg-preview="engineerEstimateSubTotal1"]');
+      if (prev) prev.textContent = `Formatted: ${formatNumber(subTotal1)}`;
+      showToast(`Sub Total 1 set to Rs. ${formatNumber(subTotal1)}`);
     }
   });
 

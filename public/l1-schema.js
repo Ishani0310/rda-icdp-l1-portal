@@ -59,7 +59,6 @@
       title: '1. Bidder Information',
       subtitle: 'Registration, CIDA grade, specialty, and tax details (L1 Rows 4–10)',
       fields: [
-        { key: 'contractorNumber', row: 4, label: 'Contractor Number (1, 2, 3...)', type: 'integer', required: true },
         { key: 'bidderName', row: 4, label: 'Bidder / Contractor Name', type: 'text', required: true },
         { key: 'address', row: 5, label: "Bidder's Address", type: 'textarea' },
         { key: 'cidaRegNo', row: 6, label: 'ICTAD / CIDA Reg No.', type: 'text' },
@@ -272,21 +271,12 @@
       rankMap.set(id, idx + 1);
     });
 
-    return computed
-      .map((c) => {
-        const id = String(c._id || c.id || c.bidderName);
-        return Object.assign({}, c, {
-          rank: rankMap.has(id) ? rankMap.get(id) : null
-        });
-      })
-      .sort((a, b) => {
-        const na = toNum(a.contractorNumber);
-        const nb = toNum(b.contractorNumber);
-        if (na !== null && nb !== null && na !== nb) return na - nb;
-        if (na !== null && nb === null) return -1;
-        if (na === null && nb !== null) return 1;
-        return String(a.bidderName || '').localeCompare(String(b.bidderName || ''));
+    return computed.map((c) => {
+      const id = String(c._id || c.id || c.bidderName);
+      return Object.assign({}, c, {
+        rank: rankMap.has(id) ? rankMap.get(id) : null
       });
+    });
   }
 
   function evaluateFieldStatus(field, value, config) {

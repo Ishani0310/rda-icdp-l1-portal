@@ -7,7 +7,7 @@ const path = require('node:path');
 
 const L1Schema = require('../public/l1-schema');
 
-function startTestServer(port, dataDir) {
+function startTestServer(port, dataDir, extraEnv = {}) {
   return new Promise((resolve, reject) => {
     const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
       env: {
@@ -17,7 +17,8 @@ function startTestServer(port, dataDir) {
         MONGODB_URI: '',
         MONGO_URL: '',
         DATABASE_URL: '',
-        APP_PASSWORD: ''
+        APP_PASSWORD: '',
+        ...extraEnv
       }
     });
 
@@ -80,7 +81,7 @@ test('L1Schema computes Working Capital, Liquid Asset, Sub Total 1, and Percenta
   assert.equal(derived.percentageChange, 10);
 });
 
-test('Multi-contract & Contractor Number API endpoints isolate contracts and enforce unique Contractor Numbers', async () => {
+test('Multi-contract API endpoints isolate contractors and calculate ranks per Contract Number', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l1-portal-test-'));
   const port = 3499;
   const proc = await startTestServer(port, tmpDir);
@@ -115,41 +116,28 @@ test('Multi-contract & Contractor Number API endpoints isolate contracts and enf
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contractorNumber: 1,
         bidderName: 'Contractor Alpha',
         arithmeticalBidPrice: 600000000,
         qualification: 'Responsive'
       })
     }).then((r) => r.json());
-    assert.equal(b1.contractor.contractorNumber, 1);
-
-    const dup = await fetch(`${base}/api/contracts/${c1.contract.id}/contractors`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contractorNumber: 1,
-        bidderName: 'Duplicate No. 1'
-      })
-    });
-    assert.equal(dup.status, 400);
+    assert.equal(b1.contractor.bidderName, 'Contractor Alpha');
 
     const b2 = await fetch(`${base}/api/contracts/${c1.contract.id}/contractors`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contractorNumber: 2,
         bidderName: 'Contractor Beta',
         arithmeticalBidPrice: 520000000,
         qualification: 'Responsive'
       })
     }).then((r) => r.json());
-    assert.equal(b2.contractor.contractorNumber, 2);
+    assert.equal(b2.contractor.bidderName, 'Contractor Beta');
 
     const lot2Bidder = await fetch(`${base}/api/contracts/${c2.contract.id}/contractors`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contractorNumber: 1,
         bidderName: 'Contractor Gamma',
         arithmeticalBidPrice: 330000000,
         qualification: 'Responsive'
@@ -161,15 +149,54 @@ test('Multi-contract & Contractor Number API endpoints isolate contracts and enf
     const list1 = await fetch(`${base}/api/contracts/${c1.contract.id}/contractors`).then((r) => r.json());
     assert.equal(list1.contractors.length, 2);
     assert.deepEqual(
-      list1.contractors.map((x) => ({ no: x.contractorNumber, rank: x.rank })),
+      list1.contractors.map((x) => ({ name: x.bidderName, rank: x.rank })),
       [
-        { no: 1, rank: 2 },
-        { no: 2, rank: 1 }
+        { name: 'Contractor Alpha', rank: 2 },
+        { name: 'Contractor Beta', rank: 1 }
       ]
     );
 
     const html = await fetch(`${base}/`).then((r) => r.text());
     assert.equal(html.includes('left-sidebar'), true);
+    assert.equal(html.includes('nav-logout-btn'), true);
+  } finally {
+    proc.kill();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Staff password protection enforces login when APP_PASSWORD is set', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l1-portal-auth-'));
+  const port = 3498;
+  const proc = await startTestServer(port, tmpDir, { APP_PASSWORD: 'test-secret-password' });
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const health = await fetch(`${base}/api/health`).then((r) => r.json());
+    assert.equal(health.authRequired, true);
+
+    const unauth = await fetch(`${base}/api/contracts`);
+    assert.equal(unauth.status, 401);
+
+    const badLogin = await fetch(`${base}/api/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'wrong' })
+    });
+    assert.equal(badLogin.status, 401);
+
+    const goodLogin = await fetch(`${base}/api/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'test-secret-password' })
+    }).then((r) => r.json());
+    assert.equal(goodLogin.ok, true);
+    assert.ok(goodLogin.token);
+
+    const authed = await fetch(`${base}/api/contracts`, {
+      headers: { Authorization: `Bearer ${goodLogin.token}` }
+    });
+    assert.equal(authed.status, 200);
   } finally {
     proc.kill();
     fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -3,7 +3,7 @@
 A clean, form-based web application for **Responsiveness Check (L1)** contractor data entry, evaluation, and reporting across phones, tablets, laptops, and desktop PCs.
 
 - Supports **multiple Contract Numbers** (each with its own project info, L1 requirement benchmarks, and Engineer's Estimate).
-- Supports **Contractor Numbers (`1, 2, 3...`)** separately inside each Contract Number.
+- Stores each contract's evaluated contractors separately.
 - Uses **MongoDB** when `MONGODB_URI` or `MONGO_URL` is configured, and falls back to local JSON storage (`data/`) for local testing.
 
 ---

@@ -3,7 +3,6 @@ const mongoose = require('mongoose');
 const contractorSchema = new mongoose.Schema(
   {
     contractId: { type: String, required: true, index: true },
-    contractorNumber: { type: Number, required: true },
     bidderName: { type: String, required: true, trim: true },
     address: { type: String, default: '' },
     cidaRegNo: { type: String, default: '' },
@@ -85,7 +84,5 @@ const contractorSchema = new mongoose.Schema(
     timestamps: true
   }
 );
-
-contractorSchema.index({ contractId: 1, contractorNumber: 1 }, { unique: true });
 
 module.exports = mongoose.model('Contractor', contractorSchema);

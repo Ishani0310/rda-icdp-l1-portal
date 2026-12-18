@@ -33,6 +33,15 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #ffd54f;
+  outline-offset: 2px;
+}
+
 .hidden {
   display: none !important;
 }
@@ -597,6 +606,10 @@ body {
   padding: 40px 20px;
   text-align: center;
   color: var(--muted);
+}
+
+.empty-state .btn {
+  margin-top: 10px;
 }
 
 /* Contracts Directory Grid */

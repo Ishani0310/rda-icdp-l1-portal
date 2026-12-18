@@ -73,6 +73,14 @@
           <div class="side-nav-label">Contract Numbers</div>
           <div id="side-contracts-list" class="side-contracts-list"></div>
         </div>
+
+        <div id="side-auth-group" class="side-nav-group hidden">
+          <div class="side-nav-label">Session</div>
+          <button id="nav-logout-btn" type="button" class="side-nav-item">
+            <span class="side-nav-icon">🔒</span>
+            <span>Sign Out</span>
+          </button>
+        </div>
       </div>
     </aside>
 
@@ -83,7 +91,7 @@
         <div class="header-inner">
           <div class="header-top-row">
             <div class="brand-group">
-              <button id="sidebar-open-btn" class="menu-toggle-btn" type="button" aria-label="Open navigation">☰ Menu</button>
+              <button id="sidebar-open-btn" class="menu-toggle-btn" type="button" aria-label="Open navigation" aria-expanded="false">☰ Menu</button>
               <span class="contract-pill" id="header-contract-no">All Contracts</span>
             </div>
           </div>
@@ -112,10 +120,7 @@
             </div>
           </div>
 
-          <div id="contracts-empty" class="empty-state hidden">
-            <h3>No Contract Numbers added yet</h3>
-            <p>Click <strong>+ Add New Contract</strong> to enter a Contract Number and start adding contractors.</p>
-          </div>
+          <div id="contracts-empty" class="empty-state hidden"></div>
 
           <div id="contracts-grid" class="contracts-grid"></div>
         </div>
@@ -145,28 +150,24 @@
         <div class="panel">
           <div class="panel-header">
             <div>
-              <h2>Contractors by Contractor Number</h2>
-              <p class="muted">Enter each contractor under its own Contractor Number (1, 2, 3...) for this Contract Number.</p>
+              <h2>Entered Contractors</h2>
+              <p class="muted">Add and manage contractors evaluated under this Contract Number.</p>
             </div>
             <div class="toolbar">
-              <input id="search-input" type="search" class="search-input" placeholder="Search contractor no., name, CIDA..." />
+              <input id="search-input" type="search" class="search-input" placeholder="Search contractor name, CIDA..." />
               <button id="open-settings-inline-btn" class="btn btn-secondary">Contract Settings</button>
               <button id="list-add-contractor-btn" class="btn btn-primary">+ Add Contractor</button>
             </div>
           </div>
 
-          <div id="contractors-empty" class="empty-state hidden">
-            <h3>No contractors entered for this Contract Number yet</h3>
-            <p>Click <strong>+ Add Contractor</strong> to enter Contractor #1.</p>
-          </div>
+          <div id="contractors-empty" class="empty-state hidden"></div>
 
           <div class="table-wrap" id="contractors-table-wrap">
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Contractor No.</th>
-                  <th>Contractor Name</th>
                   <th>Rank</th>
+                  <th>Contractor Name</th>
                   <th>CIDA / Grade</th>
                   <th>Liquid Asset (Mn)</th>
                   <th>Sub Total 1 (Rs)</th>
