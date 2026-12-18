@@ -806,3 +806,219 @@ test('Environment Admin credentials bypass initial setup when ADMIN_EMAIL and AD
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Password change, recovery keys, and Admin-approved password reset security', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l1-portal-pwreset-'));
+  const port = 3499;
+  const proc = await startTestServer(port, tmpDir, {
+    ADMIN_RECOVERY_KEY: 'ENV-SERVER-RECOVERY-KEY-2026'
+  });
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    // 1. Setup Admin returns an initial Personal Recovery Key
+    const setupRes = await fetch(`${base}/api/auth/setup-admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Portal Admin',
+        email: 'admin@rda.gov.lk',
+        designation: 'Project Engineer',
+        password: 'admin-pass-1'
+      })
+    }).then((r) => r.json());
+    assert.equal(setupRes.ok, true);
+    assert.ok(setupRes.recoveryKey && setupRes.recoveryKey.length >= 20);
+    assert.equal(setupRes.user.hasRecoveryKey, true);
+    const adminHeaders = {
+      Authorization: `Bearer ${setupRes.token}`,
+      'Content-Type': 'application/json'
+    };
+
+    // 2. Register and approve a Staff user
+    await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Staff Tester',
+        email: 'staff@rda.gov.lk',
+        designation: 'Technical Officer',
+        password: 'staff-pass-1'
+      })
+    });
+    const usersData = await fetch(`${base}/api/admin/users`, { headers: adminHeaders }).then((r) => r.json());
+    const staffId = usersData.users.find((u) => u.email === 'staff@rda.gov.lk').id;
+    await fetch(`${base}/api/admin/users/${staffId}/approve`, { method: 'POST', headers: adminHeaders });
+
+    // Staff signs in from two simulated devices/sessions
+    const staffLogin1 = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'staff@rda.gov.lk', password: 'staff-pass-1' })
+    }).then((r) => r.json());
+    const staffLogin2 = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'staff@rda.gov.lk', password: 'staff-pass-1' })
+    }).then((r) => r.json());
+    const staffHeaders1 = { Authorization: `Bearer ${staffLogin1.token}`, 'Content-Type': 'application/json' };
+    const staffHeaders2 = { Authorization: `Bearer ${staffLogin2.token}` };
+
+    // 3. Logged-in password change requires valid current password and invalidates other sessions
+    const wrongPwChange = await fetch(`${base}/api/auth/password`, {
+      method: 'PUT',
+      headers: staffHeaders1,
+      body: JSON.stringify({ currentPassword: 'wrong-password', newPassword: 'staff-pass-2' })
+    });
+    assert.equal(wrongPwChange.status, 401);
+
+    const goodPwChange = await fetch(`${base}/api/auth/password`, {
+      method: 'PUT',
+      headers: staffHeaders1,
+      body: JSON.stringify({ currentPassword: 'staff-pass-1', newPassword: 'staff-pass-2' })
+    });
+    assert.equal(goodPwChange.status, 200);
+    // Current session stays valid, other session invalidated
+    assert.equal((await fetch(`${base}/api/auth/me`, { headers: staffHeaders1 })).status, 200);
+    assert.equal((await fetch(`${base}/api/auth/me`, { headers: staffHeaders2 })).status, 401);
+
+    // 4. Forgot password request does not enumerate accounts and notifies Admin for Staff
+    const unknownReq = await fetch(`${base}/api/auth/forgot-password/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'nobody@rda.gov.lk' })
+    });
+    assert.equal(unknownReq.status, 200);
+
+    const staffReq = await fetch(`${base}/api/auth/forgot-password/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'staff@rda.gov.lk', note: 'Forgot on new laptop' })
+    });
+    assert.equal(staffReq.status, 200);
+
+    const adminNotifs = await fetch(`${base}/api/notifications`, { headers: adminHeaders }).then((r) => r.json());
+    assert.equal(adminNotifs.notifications.some((n) => n.title === 'Password Reset Requested'), true);
+
+    // Admin issues a one-time reset code
+    const issuedRes = await fetch(`${base}/api/admin/users/${staffId}/issue-reset-code`, {
+      method: 'POST',
+      headers: adminHeaders
+    }).then((r) => r.json());
+    assert.equal(issuedRes.ok, true);
+    assert.ok(issuedRes.resetCode);
+
+    // Wrong code fails, and 5 bad attempts lock & invalidate the code
+    for (let i = 0; i < 4; i += 1) {
+      const badTry = await fetch(`${base}/api/auth/forgot-password/reset-with-code`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'staff@rda.gov.lk', code: 'WRONG-CODE-1234', newPassword: 'hacked-pw' })
+      });
+      assert.equal(badTry.status, 401);
+    }
+    const fifthLockTry = await fetch(`${base}/api/auth/forgot-password/reset-with-code`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'staff@rda.gov.lk', code: 'WRONG-CODE-1234', newPassword: 'hacked-pw' })
+    });
+    assert.equal(fifthLockTry.status, 429);
+
+    // Even the previously issued code is now invalidated while locked
+    const lockedTry = await fetch(`${base}/api/auth/forgot-password/reset-with-code`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'staff@rda.gov.lk', code: issuedRes.resetCode, newPassword: 'staff-pass-3' })
+    });
+    assert.equal(lockedTry.status, 429);
+
+    // Re-issuing a fresh code clears lock and lets Staff reset cleanly
+    const reissued = await fetch(`${base}/api/admin/users/${staffId}/issue-reset-code`, {
+      method: 'POST',
+      headers: adminHeaders
+    }).then((r) => r.json());
+    const completeCodeReset = await fetch(`${base}/api/auth/forgot-password/reset-with-code`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'staff@rda.gov.lk',
+        code: reissued.resetCode.toLowerCase(),
+        newPassword: 'staff-pass-3'
+      })
+    });
+    assert.equal(completeCodeReset.status, 200);
+    // Existing staff session is invalidated after reset, and new password logs in
+    assert.equal((await fetch(`${base}/api/auth/me`, { headers: staffHeaders1 })).status, 401);
+    const staffNewLogin = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'staff@rda.gov.lk', password: 'staff-pass-3' })
+    });
+    assert.equal(staffNewLogin.status, 200);
+
+    // 5. Admin cannot be reset via staff reset code endpoint, only via Personal/Server Recovery Key
+    const adminStaffResetAttempt = await fetch(`${base}/api/admin/users/${setupRes.user.id}/issue-reset-code`, {
+      method: 'POST',
+      headers: adminHeaders
+    });
+    assert.equal(adminStaffResetAttempt.status, 400);
+
+    const badAdminKeyReset = await fetch(`${base}/api/auth/forgot-password/reset-with-key`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'admin@rda.gov.lk',
+        recoveryKey: 'WRONG-KEY-0000-0000-0000',
+        newPassword: 'attacker-password'
+      })
+    });
+    assert.equal(badAdminKeyReset.status, 401);
+
+    const goodAdminKeyReset = await fetch(`${base}/api/auth/forgot-password/reset-with-key`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'admin@rda.gov.lk',
+        recoveryKey: setupRes.recoveryKey,
+        newPassword: 'admin-pass-2'
+      })
+    }).then((r) => r.json());
+    assert.equal(goodAdminKeyReset.ok, true);
+    assert.ok(goodAdminKeyReset.newRecoveryKey && goodAdminKeyReset.newRecoveryKey !== setupRes.recoveryKey);
+
+    // Old Admin token & old Recovery Key are both invalid now
+    assert.equal((await fetch(`${base}/api/auth/me`, { headers: adminHeaders })).status, 401);
+    const reuseOldKey = await fetch(`${base}/api/auth/forgot-password/reset-with-key`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'admin@rda.gov.lk',
+        recoveryKey: setupRes.recoveryKey,
+        newPassword: 'admin-pass-3'
+      })
+    });
+    assert.equal(reuseOldKey.status, 401);
+
+    // Server ADMIN_RECOVERY_KEY env fallback works for Admin and rotates Personal Recovery Key
+    const envRecoveryReset = await fetch(`${base}/api/auth/forgot-password/reset-with-key`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'admin@rda.gov.lk',
+        recoveryKey: 'ENV-SERVER-RECOVERY-KEY-2026',
+        newPassword: 'admin-pass-3'
+      })
+    });
+    assert.equal(envRecoveryReset.status, 200);
+
+    const adminNewLogin = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@rda.gov.lk', password: 'admin-pass-3' })
+    });
+    assert.equal(adminNewLogin.status, 200);
+  } finally {
+    proc.kill();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

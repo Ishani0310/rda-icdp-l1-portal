@@ -9,8 +9,10 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
 const ADMIN_PASSWORD = (process.env.ADMIN_PASSWORD || '').trim();
+const ADMIN_RECOVERY_KEY = (process.env.ADMIN_RECOVERY_KEY || '').trim();
 const APP_PASSWORD = (process.env.APP_PASSWORD || '').trim();
 const activeSessions = new Map();
+const resetRateLimits = new Map();
 
 app.use(express.json({ limit: '2mb' }));
 app.use(
@@ -47,12 +49,38 @@ function createSession(user) {
   return token;
 }
 
-function invalidateUserSessions(userId) {
+function invalidateUserSessions(userId, exceptToken = '') {
   for (const [token, session] of activeSessions.entries()) {
+    if (token === exceptToken) continue;
     if (session && session.user && session.user.id === userId) {
       activeSessions.delete(token);
     }
   }
+}
+
+function checkResetRateLimit(req, email = '') {
+  const ip = String(req.ip || req.socket?.remoteAddress || 'local');
+  const cleanEmail = String(email || '').trim().toLowerCase() || '_anon_';
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+
+  if (resetRateLimits.size > 500) {
+    for (const [k, v] of resetRateLimits.entries()) {
+      if (!v || v.resetAt <= now) resetRateLimits.delete(k);
+    }
+  }
+
+  const perEmailKey = `em:${ip}:${cleanEmail}`;
+  const entry = resetRateLimits.get(perEmailKey);
+  if (!entry || entry.resetAt <= now) {
+    resetRateLimits.set(perEmailKey, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= 12) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
 }
 
 function getBearerToken(req) {
@@ -170,9 +198,16 @@ app.post('/api/auth/setup-admin', async (req, res, next) => {
       role: 'admin',
       status: 'approved'
     });
-    const sessionUser = { ...created, source: 'db' };
+    const keyResult = await storage.generatePersonalRecoveryKey(created.id, '', { skipPasswordCheck: true });
+    const publicUser = (keyResult && keyResult.user) || created;
+    const sessionUser = { ...publicUser, source: 'db' };
     const token = createSession(sessionUser);
-    return res.status(201).json({ ok: true, token, user: sessionUser });
+    return res.status(201).json({
+      ok: true,
+      token,
+      user: sessionUser,
+      recoveryKey: keyResult ? keyResult.recoveryKey : ''
+    });
   } catch (err) {
     if (err && err.code === 'DUPLICATE_EMAIL') {
       return res.status(409).json({ error: err.message });
@@ -342,6 +377,155 @@ app.post('/api/auth/logout', requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
+app.put('/api/auth/password', requireAuth, async (req, res, next) => {
+  try {
+    if (!req.user || req.user.source !== 'db') {
+      return res.status(400).json({ error: 'Environment-managed accounts must be updated via server variables.' });
+    }
+    const { currentPassword, newPassword } = req.body || {};
+    const updated = await storage.changeUserPassword(req.user.id, currentPassword, newPassword);
+    if (!updated) {
+      return res.status(404).json({ error: 'User account not found' });
+    }
+    const sessionUser = { ...updated, source: 'db' };
+    const session = activeSessions.get(req.authToken);
+    if (session) session.user = sessionUser;
+    invalidateUserSessions(req.user.id, req.authToken);
+    return res.json({
+      ok: true,
+      user: sessionUser,
+      message: 'Password updated successfully. Other active sessions have been signed out.'
+    });
+  } catch (err) {
+    if (err && err.code === 'UNAUTHORIZED') {
+      return res.status(401).json({ error: err.message });
+    }
+    if (err && err.code === 'VALIDATION') {
+      return res.status(400).json({ error: err.message });
+    }
+    return next(err);
+  }
+});
+
+app.post('/api/auth/recovery-key', requireAuth, async (req, res, next) => {
+  try {
+    if (!req.user || req.user.source !== 'db') {
+      return res.status(400).json({ error: 'Environment-managed accounts do not use Personal Recovery Keys.' });
+    }
+    const { currentPassword } = req.body || {};
+    const result = await storage.generatePersonalRecoveryKey(req.user.id, currentPassword);
+    if (!result) {
+      return res.status(404).json({ error: 'User account not found' });
+    }
+    const sessionUser = { ...result.user, source: 'db' };
+    const session = activeSessions.get(req.authToken);
+    if (session) session.user = sessionUser;
+    return res.json({
+      ok: true,
+      user: sessionUser,
+      recoveryKey: result.recoveryKey,
+      message: 'New Personal Recovery Key generated. Save it securely — it will only be shown once.'
+    });
+  } catch (err) {
+    if (err && err.code === 'UNAUTHORIZED') {
+      return res.status(401).json({ error: err.message });
+    }
+    return next(err);
+  }
+});
+
+app.post('/api/auth/forgot-password/request', async (req, res, next) => {
+  try {
+    const cleanEmail = String((req.body && req.body.email) || '').trim().toLowerCase();
+    const note = String((req.body && req.body.note) || '').trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+    if (!checkResetRateLimit(req, cleanEmail)) {
+      return res.status(429).json({ error: 'Too many requests. Please wait 15 minutes before trying again.' });
+    }
+    await storage.requestStaffPasswordReset(cleanEmail, note);
+    return res.json({
+      ok: true,
+      message:
+        'If this is an approved Staff account, your reset request was sent to the Portal Admin. (Admin accounts must use their Personal Recovery Key or Server Recovery Key.)'
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/auth/forgot-password/reset-with-code', async (req, res, next) => {
+  try {
+    const { email, code, newPassword } = req.body || {};
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+    if (!checkResetRateLimit(req, cleanEmail)) {
+      return res.status(429).json({ error: 'Too many failed attempts. Please wait 15 minutes before trying again.' });
+    }
+    const result = await storage.completePasswordResetWithCode(cleanEmail, code, newPassword);
+    invalidateUserSessions(result.user.id);
+    return res.json({
+      ok: true,
+      message: 'Password has been reset successfully. You can now sign in with your new password.'
+    });
+  } catch (err) {
+    if (err && err.code === 'LOCKED') {
+      return res.status(429).json({ error: err.message });
+    }
+    if (err && err.code === 'UNAUTHORIZED') {
+      return res.status(401).json({ error: err.message });
+    }
+    if (err && err.code === 'VALIDATION') {
+      return res.status(400).json({ error: err.message });
+    }
+    return next(err);
+  }
+});
+
+app.post('/api/auth/forgot-password/reset-with-key', async (req, res, next) => {
+  try {
+    const { email, recoveryKey, newPassword } = req.body || {};
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+    if (!checkResetRateLimit(req, cleanEmail)) {
+      return res.status(429).json({ error: 'Too many failed attempts. Please wait 15 minutes before trying again.' });
+    }
+    if (hasEnvAdmin() && cleanEmail === ADMIN_EMAIL) {
+      return res.status(400).json({
+        error: 'This Admin account is configured via Railway environment variables (ADMIN_PASSWORD).'
+      });
+    }
+    const result = await storage.completePasswordResetWithRecoveryKey(
+      cleanEmail,
+      recoveryKey,
+      newPassword,
+      ADMIN_RECOVERY_KEY
+    );
+    invalidateUserSessions(result.user.id);
+    return res.json({
+      ok: true,
+      newRecoveryKey: result.newRecoveryKey,
+      message: 'Password reset successful! Save your new rotated Recovery Key below — the old key is no longer valid.'
+    });
+  } catch (err) {
+    if (err && err.code === 'LOCKED') {
+      return res.status(429).json({ error: err.message });
+    }
+    if (err && err.code === 'UNAUTHORIZED') {
+      return res.status(401).json({ error: err.message });
+    }
+    if (err && err.code === 'VALIDATION') {
+      return res.status(400).json({ error: err.message });
+    }
+    return next(err);
+  }
+});
+
 app.get('/api/admin/users', requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const users = await storage.listUsers();
@@ -401,6 +585,41 @@ app.post('/api/admin/users/:id/reject', requireAuth, requireAdmin, async (req, r
       return res.status(404).json({ error: 'User account not found' });
     }
     invalidateUserSessions(req.params.id);
+    return res.json({ ok: true, user: updated });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/admin/users/:id/issue-reset-code', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    if (req.user.id === req.params.id) {
+      return res.status(400).json({ error: 'Admin accounts use Personal Recovery Key instead of reset codes.' });
+    }
+    const result = await storage.issueAdminResetCode(req.params.id);
+    if (!result) {
+      return res.status(404).json({ error: 'User account not found' });
+    }
+    return res.json({
+      ok: true,
+      user: result.user,
+      resetCode: result.resetCode,
+      expiresAt: result.expiresAt
+    });
+  } catch (err) {
+    if (err && err.code === 'VALIDATION') {
+      return res.status(400).json({ error: err.message });
+    }
+    return next(err);
+  }
+});
+
+app.post('/api/admin/users/:id/dismiss-reset', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const updated = await storage.dismissPasswordResetRequest(req.params.id);
+    if (!updated) {
+      return res.status(404).json({ error: 'User account not found' });
+    }
     return res.json({ ok: true, user: updated });
   } catch (err) {
     return next(err);

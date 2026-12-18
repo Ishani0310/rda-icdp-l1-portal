@@ -59,7 +59,30 @@
     loginForm: document.getElementById('login-form'),
     loginEmail: document.getElementById('login-email'),
     loginPassword: document.getElementById('login-password'),
+    loginForgotBtn: document.getElementById('login-forgot-btn'),
     loginError: document.getElementById('login-error'),
+    authForgotPanel: document.getElementById('auth-forgot-panel'),
+    forgotBackBtn: document.getElementById('forgot-back-btn'),
+    forgotError: document.getElementById('forgot-error'),
+    forgotSuccess: document.getElementById('forgot-success'),
+    forgotAskForm: document.getElementById('forgot-ask-form'),
+    forgotAskEmail: document.getElementById('forgot-ask-email'),
+    forgotAskNote: document.getElementById('forgot-ask-note'),
+    forgotCodeForm: document.getElementById('forgot-code-form'),
+    forgotCodeEmail: document.getElementById('forgot-code-email'),
+    forgotCodeInput: document.getElementById('forgot-code-input'),
+    forgotCodePassword: document.getElementById('forgot-code-password'),
+    forgotCodeConfirm: document.getElementById('forgot-code-confirm'),
+    forgotKeyForm: document.getElementById('forgot-key-form'),
+    forgotKeyEmail: document.getElementById('forgot-key-email'),
+    forgotKeyInput: document.getElementById('forgot-key-input'),
+    forgotKeyPassword: document.getElementById('forgot-key-password'),
+    forgotKeyConfirm: document.getElementById('forgot-key-confirm'),
+    forgotRotatedKeyBox: document.getElementById('forgot-rotated-key-box'),
+    forgotRotatedKeyValue: document.getElementById('forgot-rotated-key-value'),
+    forgotCopyKeyBtn: document.getElementById('forgot-copy-key-btn'),
+    forgotDownloadKeyBtn: document.getElementById('forgot-download-key-btn'),
+    forgotGoLoginBtn: document.getElementById('forgot-go-login-btn'),
     registerForm: document.getElementById('register-form'),
     registerName: document.getElementById('register-name'),
     registerEmail: document.getElementById('register-email'),
@@ -119,6 +142,15 @@
     signoutModalDesc: document.getElementById('signout-modal-desc'),
     signoutCancelBtn: document.getElementById('signout-cancel-btn'),
     signoutConfirmBtn: document.getElementById('signout-confirm-btn'),
+    secretModal: document.getElementById('secret-modal'),
+    secretModalEyebrow: document.getElementById('secret-modal-eyebrow'),
+    secretModalTitle: document.getElementById('secret-modal-title'),
+    secretModalDesc: document.getElementById('secret-modal-desc'),
+    secretModalCode: document.getElementById('secret-modal-code'),
+    secretModalExtra: document.getElementById('secret-modal-extra'),
+    secretModalCopyBtn: document.getElementById('secret-modal-copy-btn'),
+    secretModalDownloadBtn: document.getElementById('secret-modal-download-btn'),
+    secretModalCloseBtn: document.getElementById('secret-modal-close-btn'),
     navContractsBtn: document.getElementById('nav-contracts-btn'),
     navListBtn: document.getElementById('nav-list-btn'),
     navSettingsBtn: document.getElementById('nav-settings-btn'),
@@ -175,6 +207,20 @@
     profileEmail: document.getElementById('profile-email'),
     profileError: document.getElementById('profile-error'),
     profileSaveBtn: document.getElementById('profile-save-btn'),
+    profileRecoveryPanel: document.getElementById('profile-recovery-panel'),
+    profileSecurityPanel: document.getElementById('profile-security-panel'),
+    passwordChangeForm: document.getElementById('password-change-form'),
+    pwCurrent: document.getElementById('pw-current'),
+    pwNew: document.getElementById('pw-new'),
+    pwConfirm: document.getElementById('pw-confirm'),
+    pwChangeError: document.getElementById('pw-change-error'),
+    pwChangeSuccess: document.getElementById('pw-change-success'),
+    pwChangeBtn: document.getElementById('pw-change-btn'),
+    recoveryStatusPill: document.getElementById('recovery-status-pill'),
+    recoveryGenerateForm: document.getElementById('recovery-generate-form'),
+    recoveryCurrentPw: document.getElementById('recovery-current-pw'),
+    recoveryGenerateBtn: document.getElementById('recovery-generate-btn'),
+    recoveryGenerateError: document.getElementById('recovery-generate-error'),
 
     dashWelcomeTitle: document.getElementById('dash-welcome-title'),
     dashWelcomeSub: document.getElementById('dash-welcome-sub'),
@@ -360,10 +406,23 @@
     return json;
   }
 
+  function setForgotMode(forgotMode = 'ask-admin') {
+    els.forgotError.classList.add('hidden');
+    els.forgotSuccess.classList.add('hidden');
+    els.forgotRotatedKeyBox.classList.add('hidden');
+    document.querySelectorAll('[data-forgot-mode]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.forgotMode === forgotMode);
+    });
+    els.forgotAskForm.classList.toggle('hidden', forgotMode !== 'ask-admin');
+    els.forgotCodeForm.classList.toggle('hidden', forgotMode !== 'use-code');
+    els.forgotKeyForm.classList.toggle('hidden', forgotMode !== 'recovery-key');
+  }
+
   function setAuthMode(mode) {
     els.loginError.classList.add('hidden');
     els.registerError.classList.add('hidden');
     els.setupError.classList.add('hidden');
+    els.forgotError.classList.add('hidden');
     if (mode !== 'register') {
       els.registerSuccess.classList.add('hidden');
     }
@@ -371,10 +430,25 @@
     if (mode === 'setup' || state.setupRequired) {
       els.authSetupPanel.classList.remove('hidden');
       els.authMainPanel.classList.add('hidden');
+      els.authForgotPanel.classList.add('hidden');
       return;
     }
 
     els.authSetupPanel.classList.add('hidden');
+    if (mode === 'forgot') {
+      els.authMainPanel.classList.add('hidden');
+      els.authForgotPanel.classList.remove('hidden');
+      const prefill = els.loginEmail.value.trim();
+      if (prefill) {
+        if (!els.forgotAskEmail.value) els.forgotAskEmail.value = prefill;
+        if (!els.forgotCodeEmail.value) els.forgotCodeEmail.value = prefill;
+        if (!els.forgotKeyEmail.value) els.forgotKeyEmail.value = prefill;
+      }
+      setForgotMode('ask-admin');
+      return;
+    }
+
+    els.authForgotPanel.classList.add('hidden');
     els.authMainPanel.classList.remove('hidden');
     const isRegister = mode === 'register';
     els.authTabLogin.classList.toggle('active', !isRegister);
@@ -479,7 +553,9 @@
     if (els.navMessagesLabel) els.navMessagesLabel.textContent = msgLabel;
     if (els.dashMsgLabel) els.dashMsgLabel.textContent = msgLabel;
 
-    const pendingCount = state.adminUsers.filter((u) => u.status === 'pending').length;
+    const pendingCount = state.adminUsers.filter(
+      (u) => u.status === 'pending' || (u.status === 'approved' && u.passwordResetStatus === 'pending')
+    ).length;
     els.pendingUsersBadge.textContent = String(pendingCount);
     els.pendingUsersBadge.classList.toggle('hidden', !isAdmin || pendingCount === 0);
   }
@@ -1623,9 +1699,25 @@
         const isSelf = state.user && state.user.id === u.id;
         const statusCls = u.status === 'approved' ? 'status-pass' : u.status === 'rejected' ? 'status-fail' : 'status-pending';
         const statusLabel = u.status === 'approved' ? 'Approved' : u.status === 'rejected' ? 'Rejected' : 'Pending';
+        const resetStatus = u.passwordResetStatus || 'none';
+        let resetTag = '';
+        if (resetStatus === 'pending') {
+          const reqNote = u.passwordResetRequestedNote ? ` title="${escapeHtml(u.passwordResetRequestedNote)}"` : '';
+          resetTag = `<div class="reset-status-tag"${reqNote}>🔑 Reset Requested</div>`;
+        } else if (resetStatus === 'issued') {
+          resetTag = '<div class="reset-status-tag issued">🔑 Code Issued (15m)</div>';
+        }
         const actions = [];
         if (u.role !== 'admin') {
           actions.push(`<button type="button" class="btn btn-sm btn-secondary" data-user-action="permissions" data-user-id="${escapeHtml(u.id)}">Permissions</button>`);
+        }
+        if (u.role !== 'admin' && u.status === 'approved') {
+          const resetBtnCls = resetStatus === 'pending' ? 'btn-primary' : 'btn-secondary';
+          const resetBtnText = resetStatus === 'pending' ? 'Issue Reset Code' : 'Reset Code';
+          actions.push(`<button type="button" class="btn btn-sm ${resetBtnCls}" data-user-action="issue-reset" data-user-id="${escapeHtml(u.id)}">${resetBtnText}</button>`);
+          if (resetStatus === 'pending' || resetStatus === 'issued') {
+            actions.push(`<button type="button" class="btn btn-sm btn-link" data-user-action="dismiss-reset" data-user-id="${escapeHtml(u.id)}">Dismiss Reset</button>`);
+          }
         }
         if (u.status !== 'approved') {
           actions.push(`<button type="button" class="btn btn-sm btn-primary" data-user-action="approve" data-user-id="${escapeHtml(u.id)}">Approve</button>`);
@@ -1644,7 +1736,7 @@
             <td data-label="Email">${escapeHtml(u.email)}</td>
             <td data-label="Designation">${escapeHtml(u.designation || '—')}</td>
             <td data-label="Role">${escapeHtml(u.role === 'admin' ? 'Admin' : 'Staff')}</td>
-            <td data-label="Status"><span class="status-pill ${statusCls}">${statusLabel}</span></td>
+            <td data-label="Status"><span class="status-pill ${statusCls}">${statusLabel}</span>${resetTag}</td>
             <td data-label="Permissions">${formatPermissionBadges(u)}</td>
             <td class="actions-cell">${actions.join('')}</td>
           </tr>
@@ -2074,6 +2166,19 @@
     els.profileDesignation.disabled = isEnv;
     els.profileEmail.disabled = isEnv;
     els.profileSaveBtn.disabled = isEnv;
+
+    if (els.profileRecoveryPanel) {
+      els.profileRecoveryPanel.classList.toggle('hidden', isEnv);
+    }
+    if (els.profileSecurityPanel) {
+      els.profileSecurityPanel.classList.toggle('hidden', isEnv);
+    }
+    if (els.recoveryStatusPill) {
+      const hasKey = Boolean(user.hasRecoveryKey);
+      els.recoveryStatusPill.textContent = hasKey ? 'Configured' : 'Not Set Yet';
+      els.recoveryStatusPill.classList.toggle('status-pass', hasKey);
+      els.recoveryStatusPill.classList.toggle('status-pending', !hasKey);
+    }
   }
 
   function updateMessageBadges() {
@@ -2325,6 +2430,11 @@
     const user = state.user || {};
     state.profileDraftAvatar = user.avatarUrl || '';
     els.profileError.classList.add('hidden');
+    els.pwChangeError.classList.add('hidden');
+    els.pwChangeSuccess.classList.add('hidden');
+    els.recoveryGenerateError.classList.add('hidden');
+    els.passwordChangeForm.reset();
+    els.recoveryGenerateForm.reset();
     els.profileName.value = user.fullName || '';
     els.profileDesignation.value = user.designation || '';
     els.profileEmail.value = user.email || '';
@@ -2512,8 +2622,216 @@
   }
 
   // Event Listeners
+  let activeSecretModalPayload = { code: '', filename: 'rda-recovery-key.txt', extraText: '' };
+
+  async function copyTextSafe(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        showToast('Copied to clipboard.');
+        return;
+      }
+    } catch {
+      // fallback below
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      showToast('Copied to clipboard.');
+    } catch {
+      showToast('Could not copy automatically — please select and copy the key manually.', true);
+    } finally {
+      ta.remove();
+    }
+  }
+
+  function downloadSecretTextFile(filename, title, code, extraText = '') {
+    const content = [
+      'RDA ICDP L1 Responsiveness Check Portal',
+      '========================================',
+      title,
+      `Generated: ${new Date().toISOString()}`,
+      '',
+      `KEY / CODE: ${code}`,
+      extraText ? `\n${extraText}` : '',
+      '\nKeep this confidential and store it in a secure location.'
+    ].join('\n');
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename || 'rda-security-key.txt';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function openSecretModal({ eyebrow, title, desc, code, extraText = '', filename = 'rda-recovery-key.txt' }) {
+    activeSecretModalPayload = { code: String(code || ''), filename, extraText: extraText || title };
+    els.secretModalEyebrow.textContent = eyebrow || 'ONE-TIME SECURITY CODE';
+    els.secretModalTitle.textContent = title || 'Security Code';
+    els.secretModalDesc.textContent = desc || '';
+    els.secretModalCode.textContent = activeSecretModalPayload.code;
+    if (extraText) {
+      els.secretModalExtra.textContent = extraText;
+      els.secretModalExtra.classList.remove('hidden');
+    } else {
+      els.secretModalExtra.classList.add('hidden');
+    }
+    els.secretModal.classList.remove('hidden');
+  }
+
+  function closeSecretModal() {
+    activeSecretModalPayload = { code: '', filename: 'rda-recovery-key.txt', extraText: '' };
+    els.secretModalCode.textContent = '';
+    els.secretModal.classList.add('hidden');
+  }
+
+  els.secretModalCopyBtn.addEventListener('click', () => {
+    if (activeSecretModalPayload.code) copyTextSafe(activeSecretModalPayload.code);
+  });
+  els.secretModalDownloadBtn.addEventListener('click', () => {
+    if (activeSecretModalPayload.code) {
+      downloadSecretTextFile(
+        activeSecretModalPayload.filename,
+        els.secretModalTitle.textContent,
+        activeSecretModalPayload.code,
+        activeSecretModalPayload.extraText
+      );
+    }
+  });
+  els.secretModalCloseBtn.addEventListener('click', closeSecretModal);
+  els.secretModal.addEventListener('click', (e) => {
+    if (e.target === els.secretModal) closeSecretModal();
+  });
+
   els.authTabLogin.addEventListener('click', () => setAuthMode('login'));
   els.authTabRegister.addEventListener('click', () => setAuthMode('register'));
+  els.loginForgotBtn.addEventListener('click', () => setAuthMode('forgot'));
+  els.forgotBackBtn.addEventListener('click', () => setAuthMode('login'));
+  els.forgotGoLoginBtn.addEventListener('click', () => {
+    if (els.forgotKeyEmail.value.trim()) {
+      els.loginEmail.value = els.forgotKeyEmail.value.trim();
+    }
+    setAuthMode('login');
+  });
+  document.querySelectorAll('[data-forgot-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => setForgotMode(btn.dataset.forgotMode));
+  });
+  els.forgotCopyKeyBtn.addEventListener('click', () => {
+    const key = els.forgotRotatedKeyValue.textContent.trim();
+    if (key) copyTextSafe(key);
+  });
+  els.forgotDownloadKeyBtn.addEventListener('click', () => {
+    const key = els.forgotRotatedKeyValue.textContent.trim();
+    if (key) {
+      downloadSecretTextFile(
+        'rda-rotated-recovery-key.txt',
+        'Rotated Personal Recovery Key',
+        key,
+        `Account: ${els.forgotKeyEmail.value.trim()}`
+      );
+    }
+  });
+
+  els.forgotAskForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    els.forgotError.classList.add('hidden');
+    els.forgotSuccess.classList.add('hidden');
+    try {
+      const res = await fetch('/api/auth/forgot-password/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: els.forgotAskEmail.value.trim(),
+          note: els.forgotAskNote.value.trim()
+        })
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Could not send reset request.');
+      els.forgotSuccess.textContent = json.message;
+      els.forgotSuccess.classList.remove('hidden');
+      els.forgotAskNote.value = '';
+    } catch (err) {
+      els.forgotError.textContent = err.message;
+      els.forgotError.classList.remove('hidden');
+    }
+  });
+
+  els.forgotCodeForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    els.forgotError.classList.add('hidden');
+    els.forgotSuccess.classList.add('hidden');
+    if (els.forgotCodePassword.value !== els.forgotCodeConfirm.value) {
+      els.forgotError.textContent = 'Passwords do not match.';
+      els.forgotError.classList.remove('hidden');
+      return;
+    }
+    try {
+      const res = await fetch('/api/auth/forgot-password/reset-with-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: els.forgotCodeEmail.value.trim(),
+          code: els.forgotCodeInput.value.trim(),
+          newPassword: els.forgotCodePassword.value
+        })
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Password reset failed.');
+      const usedEmail = els.forgotCodeEmail.value.trim();
+      els.forgotCodeForm.reset();
+      setAuthMode('login');
+      els.loginEmail.value = usedEmail;
+      showToast(json.message || 'Password reset successfully. Please sign in.');
+    } catch (err) {
+      els.forgotError.textContent = err.message;
+      els.forgotError.classList.remove('hidden');
+    }
+  });
+
+  els.forgotKeyForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    els.forgotError.classList.add('hidden');
+    els.forgotSuccess.classList.add('hidden');
+    els.forgotRotatedKeyBox.classList.add('hidden');
+    if (els.forgotKeyPassword.value !== els.forgotKeyConfirm.value) {
+      els.forgotError.textContent = 'Passwords do not match.';
+      els.forgotError.classList.remove('hidden');
+      return;
+    }
+    try {
+      const res = await fetch('/api/auth/forgot-password/reset-with-key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: els.forgotKeyEmail.value.trim(),
+          recoveryKey: els.forgotKeyInput.value.trim(),
+          newPassword: els.forgotKeyPassword.value
+        })
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Recovery failed.');
+      els.forgotSuccess.textContent = json.message || 'Password reset successfully.';
+      els.forgotSuccess.classList.remove('hidden');
+      els.forgotKeyInput.value = '';
+      els.forgotKeyPassword.value = '';
+      els.forgotKeyConfirm.value = '';
+      if (json.newRecoveryKey) {
+        els.forgotRotatedKeyValue.textContent = json.newRecoveryKey;
+        els.forgotRotatedKeyBox.classList.remove('hidden');
+      }
+    } catch (err) {
+      els.forgotError.textContent = err.message;
+      els.forgotError.classList.remove('hidden');
+    }
+  });
 
   els.setupAdminForm.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -2543,6 +2861,16 @@
       els.setupAdminForm.reset();
       await enterAuthenticatedApp(true);
       showToast('Admin account created.');
+      if (json.recoveryKey) {
+        openSecretModal({
+          eyebrow: 'ADMIN PERSONAL RECOVERY KEY',
+          title: 'Save Your Admin Recovery Key',
+          desc: 'If you ever forget your Admin password, you will need this key to recover your account safely. It is shown only once.',
+          code: json.recoveryKey,
+          extraText: `Account: ${state.user ? state.user.email : ''}`,
+          filename: 'rda-admin-recovery-key.txt'
+        });
+      }
     } catch (err) {
       els.setupError.textContent = err.message;
       els.setupError.classList.remove('hidden');
@@ -2612,6 +2940,10 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (els.secretModal && !els.secretModal.classList.contains('hidden')) {
+        closeSecretModal();
+        return;
+      }
       if (els.permModal && !els.permModal.classList.contains('hidden')) {
         closePermissionsModal();
         return;
@@ -2752,6 +3084,69 @@
     } catch (err) {
       els.profileError.textContent = err.message;
       els.profileError.classList.remove('hidden');
+    }
+  });
+
+  els.passwordChangeForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    els.pwChangeError.classList.add('hidden');
+    els.pwChangeSuccess.classList.add('hidden');
+    if (els.pwNew.value !== els.pwConfirm.value) {
+      els.pwChangeError.textContent = 'New passwords do not match.';
+      els.pwChangeError.classList.remove('hidden');
+      return;
+    }
+    try {
+      els.pwChangeBtn.disabled = true;
+      const res = await api('/api/auth/password', {
+        method: 'PUT',
+        body: JSON.stringify({
+          currentPassword: els.pwCurrent.value,
+          newPassword: els.pwNew.value
+        })
+      });
+      state.user = res.user;
+      els.passwordChangeForm.reset();
+      els.pwChangeSuccess.textContent = res.message || 'Password updated successfully.';
+      els.pwChangeSuccess.classList.remove('hidden');
+      showToast('Password updated.');
+    } catch (err) {
+      els.pwChangeError.textContent = err.message;
+      els.pwChangeError.classList.remove('hidden');
+    } finally {
+      els.pwChangeBtn.disabled = false;
+    }
+  });
+
+  els.recoveryGenerateForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    els.recoveryGenerateError.classList.add('hidden');
+    try {
+      els.recoveryGenerateBtn.disabled = true;
+      const res = await api('/api/auth/recovery-key', {
+        method: 'POST',
+        body: JSON.stringify({
+          currentPassword: els.recoveryCurrentPw.value
+        })
+      });
+      state.user = res.user;
+      els.recoveryGenerateForm.reset();
+      renderProfileView();
+      if (res.recoveryKey) {
+        openSecretModal({
+          eyebrow: 'PERSONAL RECOVERY KEY',
+          title: 'Save Your Personal Recovery Key',
+          desc: 'Keep this key offline in a safe place. Anyone with this key can reset your password — previous keys are now invalid.',
+          code: res.recoveryKey,
+          extraText: `Account: ${state.user ? state.user.email : ''}`,
+          filename: 'rda-personal-recovery-key.txt'
+        });
+      }
+    } catch (err) {
+      els.recoveryGenerateError.textContent = err.message;
+      els.recoveryGenerateError.classList.remove('hidden');
+    } finally {
+      els.recoveryGenerateBtn.disabled = false;
     }
   });
 
@@ -2902,6 +3297,14 @@
       return;
     }
 
+    if (
+      action === 'issue-reset' &&
+      !window.confirm(
+        `Issue a 15-minute one-time password reset code for ${label}?\n\nOnly issue this after confirming the staff member personally requested a password reset.`
+      )
+    ) {
+      return;
+    }
     if (action === 'reject' && !window.confirm(`Reject account for ${label}? They will not be able to sign in.`)) {
       return;
     }
@@ -2910,7 +3313,22 @@
     }
 
     try {
-      if (action === 'approve') {
+      if (action === 'issue-reset') {
+        const res = await api(`/api/admin/users/${encodeURIComponent(id)}/issue-reset-code`, { method: 'POST' });
+        await loadAdminUsers();
+        openSecretModal({
+          eyebrow: 'STAFF ONE-TIME RESET CODE',
+          title: `Reset Code for ${target ? target.fullName : 'Staff'}`,
+          desc: 'Share this code privately with the staff member. They can enter it under Forgot Password → "2. Have Code".',
+          code: res.resetCode,
+          extraText: `Account: ${target ? target.email : ''} · Expires in 15 minutes (${res.expiresAt ? new Date(res.expiresAt).toLocaleTimeString() : ''})`,
+          filename: `reset-code-${target ? target.email : 'staff'}.txt`
+        });
+        return;
+      } else if (action === 'dismiss-reset') {
+        await api(`/api/admin/users/${encodeURIComponent(id)}/dismiss-reset`, { method: 'POST' });
+        showToast('Password reset request dismissed.');
+      } else if (action === 'approve') {
         await api(`/api/admin/users/${encodeURIComponent(id)}/approve`, { method: 'POST' });
         showToast('Account approved.');
       } else if (action === 'reject') {

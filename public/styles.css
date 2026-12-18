@@ -2270,9 +2270,13 @@ textarea.field-control {
 /* My Profile View */
 .profile-layout {
   display: grid;
-  grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
   gap: 20px;
   align-items: start;
+}
+.profile-left-col {
+  display: grid;
+  gap: 18px;
 }
 .profile-preview-card {
   text-align: center;
@@ -2912,5 +2916,204 @@ textarea.field-control {
   .chat-thread-body {
     min-height: 260px;
     max-height: 46vh;
+  }
+}
+
+/* Password Recovery & Account Security */
+.auth-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.auth-label-row label {
+  margin-bottom: 0;
+}
+.auth-inline-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+}
+.auth-inline-link:hover {
+  text-decoration: underline;
+}
+.auth-forgot-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.auth-back-link {
+  padding: 0;
+  font-size: 0.84rem;
+}
+.auth-recovery-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  background: #f1f5f9;
+  padding: 4px;
+  border-radius: 10px;
+  margin-bottom: 14px;
+}
+.auth-recovery-tab {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 8px 6px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.auth-recovery-tab.active {
+  background: #ffffff;
+  color: var(--primary);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+.auth-recovery-hint {
+  font-size: 0.79rem;
+  line-height: 1.42;
+  color: var(--muted);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 11px;
+  margin: 2px 0 12px;
+}
+.mono-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.rotated-key-box {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 12px;
+  background: #fef7e0;
+  border: 1px solid #facc15;
+}
+.rotated-key-title {
+  font-weight: 800;
+  font-size: 0.92rem;
+  color: #854d0e;
+  margin-bottom: 4px;
+}
+.rotated-key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.profile-right-col {
+  display: grid;
+  gap: 18px;
+}
+.security-divider {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 20px 0;
+}
+.recovery-side-panel {
+  padding: 20px;
+}
+.recovery-side-panel > .muted {
+  margin: 0 0 14px;
+  font-size: 0.83rem;
+}
+.recovery-generate-form {
+  display: grid;
+  gap: 10px;
+}
+.recovery-key-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.recovery-key-head strong {
+  font-size: 0.94rem;
+  color: var(--text);
+}
+.recovery-key-head .status-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.recovery-inline-row {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+.recovery-inline-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.recovery-inline-row .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.secret-modal-card {
+  max-width: 470px;
+  text-align: left;
+  padding: 24px;
+}
+.secret-code-display {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.08rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #0d2b54;
+  background: #eaf1fb;
+  border: 1px dashed #14488a;
+  border-radius: 10px;
+  padding: 13px 14px;
+  text-align: center;
+  word-break: break-all;
+  user-select: all;
+  margin: 10px 0;
+}
+.secret-modal-extra {
+  font-size: 0.8rem;
+  margin-bottom: 10px;
+}
+.secret-modal-tools {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.secret-modal-tools .btn {
+  flex: 1 1 50%;
+}
+.reset-status-tag {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+.reset-status-tag.issued {
+  background: #e0f2fe;
+  color: #075985;
+  border-color: #7dd3fc;
+}
+@media (max-width: 600px) {
+  .recovery-inline-row {
+    flex-direction: column;
+  }
+  .auth-recovery-tabs {
+    grid-template-columns: 1fr;
   }
 }

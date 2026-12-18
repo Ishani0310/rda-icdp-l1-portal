@@ -10,7 +10,8 @@ const files = [
   'models/User.js',
   'models/Message.js',
   'public/l1-schema.js',
-  'public/app.js'
+  'public/app.js',
+  'scripts/reset-password.js'
 ];
 
 for (const rel of files) {

@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=19" />
+  <link rel="stylesheet" href="/styles.css?v=21" />
 </head>
 
 <body>
@@ -117,7 +117,10 @@
             </div>
 
             <div class="auth-field">
-              <label for="login-password">Password</label>
+              <div class="auth-label-row">
+                <label for="login-password">Password</label>
+                <button id="login-forgot-btn" type="button" class="auth-inline-link">Forgot password?</button>
+              </div>
               <input id="login-password" type="password" required placeholder="Enter your password"
                 autocomplete="current-password" />
             </div>
@@ -163,6 +166,103 @@
             <div id="register-success" class="success-text hidden"></div>
             <button type="submit" class="btn btn-primary btn-full auth-submit-btn">Create Account</button>
           </form>
+        </div>
+
+        <!-- Secure Password Recovery Panel (Forgot Password) -->
+        <div id="auth-forgot-panel" class="hidden">
+          <div class="auth-forgot-top">
+            <button id="forgot-back-btn" type="button" class="btn btn-link auth-back-link">← Back to Sign In</button>
+            <div class="auth-card-eyebrow">SECURE PASSWORD RECOVERY</div>
+          </div>
+          <h1>Reset Password</h1>
+          <p class="auth-subtext">
+            Staff accounts require a one-time code approved by the Portal Admin, or a saved Personal Recovery Key.
+          </p>
+
+          <div class="auth-recovery-tabs" role="tablist">
+            <button type="button" class="auth-recovery-tab active" data-forgot-mode="ask-admin">1. Ask Admin</button>
+            <button type="button" class="auth-recovery-tab" data-forgot-mode="use-code">2. Have Code</button>
+            <button type="button" class="auth-recovery-tab" data-forgot-mode="recovery-key">3. Recovery Key</button>
+          </div>
+
+          <div id="forgot-error" class="error-text hidden"></div>
+          <div id="forgot-success" class="success-text hidden"></div>
+
+          <!-- Mode 1: Staff Requests One-Time Code from Admin -->
+          <form id="forgot-ask-form">
+            <div class="auth-field">
+              <label for="forgot-ask-email">Your Account Email</label>
+              <input id="forgot-ask-email" type="email" required placeholder="you@example.com" autocomplete="email" />
+            </div>
+            <div class="auth-field">
+              <label for="forgot-ask-note">Verification Note for Admin (Optional)</label>
+              <input id="forgot-ask-note" type="text" maxlength="200" placeholder="e.g. Locked out on office PC" />
+            </div>
+            <p class="auth-recovery-hint">
+              🔒 For security, sending a request does not change your password. An Admin will verify your identity and share a 15-minute one-time code.
+            </p>
+            <button type="submit" class="btn btn-primary btn-full auth-submit-btn">Send Request to Admin</button>
+          </form>
+
+          <!-- Mode 2: Staff Enters Admin's One-Time Reset Code -->
+          <form id="forgot-code-form" class="hidden">
+            <div class="auth-field">
+              <label for="forgot-code-email">Your Account Email</label>
+              <input id="forgot-code-email" type="email" required placeholder="you@example.com" autocomplete="email" />
+            </div>
+            <div class="auth-field">
+              <label for="forgot-code-input">One-Time Reset Code (from Admin)</label>
+              <input id="forgot-code-input" type="text" required placeholder="e.g. ABCD-EFGH-JKLM" autocomplete="one-time-code" class="mono-input" />
+            </div>
+            <div class="auth-row-2">
+              <div class="auth-field">
+                <label for="forgot-code-password">New Password (min 6)</label>
+                <input id="forgot-code-password" type="password" required minlength="6" placeholder="New password" autocomplete="new-password" />
+              </div>
+              <div class="auth-field">
+                <label for="forgot-code-confirm">Confirm Password</label>
+                <input id="forgot-code-confirm" type="password" required minlength="6" placeholder="Re-enter password" autocomplete="new-password" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-full auth-submit-btn">Verify Code &amp; Reset Password</button>
+          </form>
+
+          <!-- Mode 3: Admin or Staff Uses Saved Personal / Server Recovery Key -->
+          <form id="forgot-key-form" class="hidden">
+            <div class="auth-field">
+              <label for="forgot-key-email">Your Account Email</label>
+              <input id="forgot-key-email" type="email" required placeholder="admin@rda.gov.lk" autocomplete="email" />
+            </div>
+            <div class="auth-field">
+              <label for="forgot-key-input">Personal Recovery Key (or Admin Server Key)</label>
+              <input id="forgot-key-input" type="text" required placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" class="mono-input" />
+            </div>
+            <div class="auth-row-2">
+              <div class="auth-field">
+                <label for="forgot-key-password">New Password (min 6)</label>
+                <input id="forgot-key-password" type="password" required minlength="6" placeholder="New password" autocomplete="new-password" />
+              </div>
+              <div class="auth-field">
+                <label for="forgot-key-confirm">Confirm Password</label>
+                <input id="forgot-key-confirm" type="password" required minlength="6" placeholder="Re-enter password" autocomplete="new-password" />
+              </div>
+            </div>
+            <p class="auth-recovery-hint">
+              🛡️ Recovery Keys are single-use. After resetting your password, a brand new Recovery Key will be generated for you to save.
+            </p>
+            <button type="submit" class="btn btn-primary btn-full auth-submit-btn">Verify Key &amp; Reset Password</button>
+          </form>
+
+          <div id="forgot-rotated-key-box" class="rotated-key-box hidden">
+            <div class="rotated-key-title">🔑 Save Your New Personal Recovery Key</div>
+            <p class="muted">Your previous Recovery Key is now retired. Save this new key offline before signing in:</p>
+            <div id="forgot-rotated-key-value" class="secret-code-display"></div>
+            <div class="rotated-key-actions">
+              <button id="forgot-copy-key-btn" type="button" class="btn btn-sm btn-secondary">📋 Copy Key</button>
+              <button id="forgot-download-key-btn" type="button" class="btn btn-sm btn-secondary">⬇ Download .txt</button>
+              <button id="forgot-go-login-btn" type="button" class="btn btn-sm btn-primary">Go to Sign In</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -649,53 +749,100 @@
           </div>
 
           <div class="profile-layout">
-            <div class="panel profile-preview-card">
-              <div id="profile-avatar-preview" class="profile-avatar-lg"></div>
-              <h3 id="profile-card-name" class="profile-card-name">User</h3>
-              <p id="profile-card-role" class="muted">Staff</p>
-              <div class="profile-badges-row">
-                <span id="profile-role-badge" class="pill pill-neutral">Staff</span>
-                <span id="profile-status-badge" class="status-pill status-pass">Approved</span>
+            <div class="profile-left-col">
+              <div class="panel profile-preview-card">
+                <div id="profile-avatar-preview" class="profile-avatar-lg"></div>
+                <h3 id="profile-card-name" class="profile-card-name">User</h3>
+                <p id="profile-card-role" class="muted">Staff</p>
+                <div class="profile-badges-row">
+                  <span id="profile-role-badge" class="pill pill-neutral">Staff</span>
+                  <span id="profile-status-badge" class="status-pill status-pass">Approved</span>
+                </div>
+
+                <input id="profile-photo-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
+                <div class="profile-photo-actions">
+                  <button id="profile-upload-btn" type="button" class="btn btn-sm btn-primary">Upload Photo</button>
+                  <button id="profile-remove-photo-btn" type="button" class="btn btn-sm btn-secondary hidden">Remove</button>
+                </div>
+                <p class="profile-photo-hint">JPG, PNG, or WebP (auto-sized neatly)</p>
               </div>
 
-              <input id="profile-photo-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
-              <div class="profile-photo-actions">
-                <button id="profile-upload-btn" type="button" class="btn btn-sm btn-primary">Upload Photo</button>
-                <button id="profile-remove-photo-btn" type="button" class="btn btn-sm btn-secondary hidden">Remove</button>
+              <div id="profile-recovery-panel" class="panel recovery-side-panel">
+                <div class="recovery-key-head">
+                  <strong>🔑 Personal Recovery Key</strong>
+                  <span id="recovery-status-pill" class="status-pill status-pending">Not Set Yet</span>
+                </div>
+                <p class="muted">Backup key to recover your account safely if you ever forget your password.</p>
+                <form id="recovery-generate-form" class="recovery-generate-form">
+                  <div class="profile-field">
+                    <label for="recovery-current-pw">Confirm Current Password</label>
+                    <input id="recovery-current-pw" type="password" required placeholder="Enter current password" autocomplete="current-password" />
+                  </div>
+                  <div id="recovery-generate-error" class="error-text hidden"></div>
+                  <button id="recovery-generate-btn" type="submit" class="btn btn-secondary btn-full">Generate Recovery Key</button>
+                </form>
               </div>
-              <p class="profile-photo-hint">JPG, PNG, or WebP (auto-sized neatly)</p>
             </div>
 
-            <div class="panel profile-form-panel">
-              <h3>Account Details</h3>
-              <p class="muted">Keep your contact details and designation up to date.</p>
+            <div class="profile-right-col">
+              <div class="panel profile-form-panel">
+                <h3>Account Details</h3>
+                <p class="muted">Keep your contact details and designation up to date.</p>
 
-              <form id="profile-form" class="profile-form">
-                <div id="profile-env-note" class="notice-banner hidden">
-                  This account is configured via Railway environment variables and cannot be edited here.
-                </div>
+                <form id="profile-form" class="profile-form">
+                  <div id="profile-env-note" class="notice-banner hidden">
+                    This account is configured via Railway environment variables and cannot be edited here.
+                  </div>
 
-                <div class="profile-field">
-                  <label for="profile-name">Full Name</label>
-                  <input id="profile-name" type="text" required placeholder="e.g. Indunil Madhusanka Wijesundara" />
-                </div>
+                  <div class="profile-field">
+                    <label for="profile-name">Full Name</label>
+                    <input id="profile-name" type="text" required placeholder="e.g. Indunil Madhusanka Wijesundara" />
+                  </div>
 
-                <div class="profile-field">
-                  <label for="profile-designation">Position / Designation</label>
-                  <input id="profile-designation" type="text" placeholder="e.g. Project Engineer" />
-                </div>
+                  <div class="profile-field">
+                    <label for="profile-designation">Position / Designation</label>
+                    <input id="profile-designation" type="text" placeholder="e.g. Project Engineer" />
+                  </div>
 
-                <div class="profile-field">
-                  <label for="profile-email">Email Address</label>
-                  <input id="profile-email" type="email" required placeholder="you@rda.gov.lk" />
-                </div>
+                  <div class="profile-field">
+                    <label for="profile-email">Email Address</label>
+                    <input id="profile-email" type="email" required placeholder="you@rda.gov.lk" />
+                  </div>
 
-                <div id="profile-error" class="error-text hidden"></div>
+                  <div id="profile-error" class="error-text hidden"></div>
 
-                <div class="profile-form-actions">
-                  <button id="profile-save-btn" type="submit" class="btn btn-primary">Save Profile Changes</button>
-                </div>
-              </form>
+                  <div class="profile-form-actions">
+                    <button id="profile-save-btn" type="submit" class="btn btn-primary">Save Profile Changes</button>
+                  </div>
+                </form>
+              </div>
+
+              <div id="profile-security-panel" class="panel profile-form-panel">
+                <h3>Change Password</h3>
+                <p class="muted">Update your password anytime. Other active sessions will be signed out automatically.</p>
+
+                <form id="password-change-form" class="profile-form">
+                  <div class="profile-field">
+                    <label for="pw-current">Current Password</label>
+                    <input id="pw-current" type="password" required placeholder="Enter current password" autocomplete="current-password" />
+                  </div>
+                  <div class="auth-row-2">
+                    <div class="profile-field">
+                      <label for="pw-new">New Password (min 6)</label>
+                      <input id="pw-new" type="password" required minlength="6" placeholder="Create new password" autocomplete="new-password" />
+                    </div>
+                    <div class="profile-field">
+                      <label for="pw-confirm">Confirm New Password</label>
+                      <input id="pw-confirm" type="password" required minlength="6" placeholder="Re-enter new password" autocomplete="new-password" />
+                    </div>
+                  </div>
+                  <div id="pw-change-error" class="error-text hidden"></div>
+                  <div id="pw-change-success" class="success-text hidden"></div>
+                  <div class="profile-form-actions">
+                    <button id="pw-change-btn" type="submit" class="btn btn-primary">Update Password</button>
+                  </div>
+                </form>
+              </div>
             </div>
           </div>
         </section>
@@ -889,10 +1036,28 @@
         </div>
       </div>
     </div>
+
+    <!-- One-Time Recovery Key / Reset Code Display Modal -->
+    <div id="secret-modal" class="confirm-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="secret-modal-title">
+      <div class="confirm-modal-card secret-modal-card">
+        <div id="secret-modal-eyebrow" class="auth-card-eyebrow">ONE-TIME SECURITY CODE</div>
+        <h3 id="secret-modal-title">Save Your Recovery Key</h3>
+        <p id="secret-modal-desc" class="muted">Store this securely. For your safety, it cannot be viewed again after closing this window.</p>
+        <div id="secret-modal-code" class="secret-code-display"></div>
+        <div id="secret-modal-extra" class="secret-modal-extra muted hidden"></div>
+        <div class="secret-modal-tools">
+          <button id="secret-modal-copy-btn" type="button" class="btn btn-secondary">📋 Copy</button>
+          <button id="secret-modal-download-btn" type="button" class="btn btn-secondary">⬇ Download .txt</button>
+        </div>
+        <div class="confirm-modal-actions">
+          <button id="secret-modal-close-btn" type="button" class="btn btn-primary">I Have Saved It</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="/l1-schema.js?v=3"></script>
-  <script src="/app.js?v=19"></script>
+  <script src="/app.js?v=21"></script>
 </body>
 
 </html>
