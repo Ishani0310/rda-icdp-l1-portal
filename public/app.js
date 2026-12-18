@@ -424,23 +424,17 @@
         const qual = c.qualification || 'Pending';
         const qualClass =
           qual === 'Responsive' ? 'pill-pass' : qual === 'Non-Responsive' ? 'pill-fail' : 'pill-warn';
-        const pct =
-          c.percentageChange !== null && c.percentageChange !== undefined
-            ? `${c.percentageChange > 0 ? '+' : ''}${formatNumber(c.percentageChange)}%`
-            : '—';
 
         return `
           <tr>
-            <td data-label="Rank"><strong>${c.rank ? `#${c.rank}` : '—'}</strong></td>
             <td data-label="Contractor Name">
               <strong>${escapeHtml(c.bidderName)}</strong>
               <div class="muted">${escapeHtml(c.address || '')}</div>
             </td>
-            <td data-label="CIDA / Grade">${escapeHtml(c.cidaRegNo || '—')} ${c.grade ? `(${escapeHtml(c.grade)})` : ''}</td>
-            <td data-label="Liquid Asset (Mn)">${c.liquidAssetAvailable !== null ? `${formatNumber(c.liquidAssetAvailable)} Mn` : '—'}</td>
-            <td data-label="Sub Total 1 (Rs)"><strong>${c.subTotal1 !== null ? formatNumber(c.subTotal1) : '—'}</strong></td>
-            <td data-label="% Change">${pct}</td>
+            <td data-label="ICTAD / CIDA Reg No">${escapeHtml(c.cidaRegNo || '—')}</td>
+            <td data-label="CIDA / Grade">${escapeHtml(c.grade || '—')}</td>
             <td data-label="Qualification"><span class="pill ${qualClass}">${escapeHtml(qual)}</span></td>
+            <td data-label="Rank"><strong>${c.rank ? `#${c.rank}` : '—'}</strong></td>
             <td data-label="Actions">
               <div class="actions-cell">
                 <button class="btn btn-sm btn-secondary" data-action="summary" data-id="${escapeHtml(c.id)}">Summary</button>
