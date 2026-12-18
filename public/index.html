@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=10" />
+  <link rel="stylesheet" href="/styles.css?v=11" />
 </head>
 
 <body>
@@ -650,10 +650,23 @@
         <p>You're all caught up — no notifications to display.</p>
       </div>
     </aside>
+
+    <!-- Sign Out Confirmation Modal -->
+    <div id="signout-modal" class="confirm-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="signout-modal-title">
+      <div class="confirm-modal-card">
+        <div class="confirm-modal-icon">🔒</div>
+        <h3 id="signout-modal-title">Sign Out of Portal?</h3>
+        <p id="signout-modal-desc" class="muted">Are you sure you want to sign out of your current session?</p>
+        <div class="confirm-modal-actions">
+          <button id="signout-cancel-btn" type="button" class="btn btn-secondary">Cancel</button>
+          <button id="signout-confirm-btn" type="button" class="btn btn-danger">Yes, Sign Out</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="/l1-schema.js?v=3"></script>
-  <script src="/app.js?v=8"></script>
+  <script src="/app.js?v=9"></script>
 </body>
 
 </html>

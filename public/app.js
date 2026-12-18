@@ -102,6 +102,10 @@
     notifMarkAllBtn: document.getElementById('notif-mark-all-btn'),
     notifList: document.getElementById('notif-list'),
     notifEmpty: document.getElementById('notif-empty'),
+    signoutModal: document.getElementById('signout-modal'),
+    signoutModalDesc: document.getElementById('signout-modal-desc'),
+    signoutCancelBtn: document.getElementById('signout-cancel-btn'),
+    signoutConfirmBtn: document.getElementById('signout-confirm-btn'),
     navContractsBtn: document.getElementById('nav-contracts-btn'),
     navListBtn: document.getElementById('nav-list-btn'),
     navSettingsBtn: document.getElementById('nav-settings-btn'),
@@ -1980,6 +1984,10 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (els.signoutModal && !els.signoutModal.classList.contains('hidden')) {
+        els.signoutModal.classList.add('hidden');
+        return;
+      }
       if (els.leftSidebar.classList.contains('open')) closeSidebar();
       if (!els.notifDrawer.classList.contains('hidden')) closeNotifDrawer();
     }
@@ -2002,8 +2010,7 @@
     }
   });
 
-  els.navLogoutBtn.addEventListener('click', async () => {
-    if (!confirmDiscardIfDirty()) return;
+  async function performSignOut() {
     if (state.token) {
       fetch('/api/auth/logout', {
         method: 'POST',
@@ -2021,10 +2028,35 @@
     state.activeContract = null;
     localStorage.removeItem('l1_portal_token');
     window.history.replaceState(null, '', window.location.pathname || '/');
+    els.signoutModal.classList.add('hidden');
     closeNotifDrawer();
     closeSidebar();
     await refreshAuthStatusAndShowLogin();
+  }
+
+  els.navLogoutBtn.addEventListener('click', () => {
+    if (!confirmDiscardIfDirty()) return;
+    closeSidebar();
+    if (state.user && state.user.fullName) {
+      els.signoutModalDesc.textContent = `You are signed in as ${state.user.fullName}. Do you want to sign out now?`;
+    } else {
+      els.signoutModalDesc.textContent = 'Are you sure you want to sign out of your current session?';
+    }
+    els.signoutModal.classList.remove('hidden');
+    els.signoutCancelBtn.focus();
   });
+
+  els.signoutCancelBtn.addEventListener('click', () => {
+    els.signoutModal.classList.add('hidden');
+  });
+
+  els.signoutModal.addEventListener('click', (e) => {
+    if (e.target === els.signoutModal) {
+      els.signoutModal.classList.add('hidden');
+    }
+  });
+
+  els.signoutConfirmBtn.addEventListener('click', performSignOut);
 
   els.navNotifBtn.addEventListener('click', openNotifDrawer);
   els.headerNotifBtn.addEventListener('click', openNotifDrawer);
