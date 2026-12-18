@@ -465,7 +465,7 @@
 
     syncPermissionControls();
 
-    const msgLabel = isAdmin ? 'Staff Messages' : 'Message Admin';
+    const msgLabel = 'Messages';
     if (els.navMessagesLabel) els.navMessagesLabel.textContent = msgLabel;
     if (els.dashMsgLabel) els.dashMsgLabel.textContent = msgLabel;
 
@@ -604,13 +604,10 @@
 
   function renderHeader(viewName) {
     if (viewName === 'messages') {
-      const isAdmin = Boolean(state.user && state.user.role === 'admin');
-      els.headerSheetBadge.textContent = 'DIRECT MESSAGES';
-      els.headerContractNo.textContent = isAdmin ? 'Admin Inbox' : 'Support Chat';
-      els.headerProjectTitle.textContent = isAdmin ? 'Staff Messages' : 'Message Admin';
-      els.headerRoadTitle.textContent = isAdmin
-        ? 'Communicate directly with staff members and respond to access requests.'
-        : 'Send direct messages or permission requests to the Portal Admin.';
+      els.headerSheetBadge.textContent = 'TEAM MESSAGES';
+      els.headerContractNo.textContent = 'Direct Chat';
+      els.headerProjectTitle.textContent = 'Team Messages';
+      els.headerRoadTitle.textContent = 'Chat directly with the Portal Admin or other Staff members.';
       return;
     }
 
@@ -1996,7 +1993,7 @@
     if (act.type === 'users') {
       await openUsersView();
     } else if (act.type === 'messages') {
-      await openMessagesView(act.staffId || null);
+      await openMessagesView(act.partnerId || act.staffId || null);
     } else if (act.type === 'contract' && act.contractId) {
       await openContractList(act.contractId);
     } else if (act.type === 'settings' && act.contractId) {
@@ -2089,17 +2086,16 @@
   }
 
   function renderMessageThreads() {
-    const isAdmin = Boolean(state.user && state.user.role === 'admin');
-    els.messagesShell.classList.toggle('single-pane', !isAdmin);
-    els.messagesThreadsPane.classList.toggle('hidden', !isAdmin);
-    if (!isAdmin) return;
+    els.messagesShell.classList.remove('single-pane');
+    els.messagesThreadsPane.classList.remove('hidden');
 
     const q = (els.messagesSearch.value || '').trim().toLowerCase();
     const filtered = (state.messageThreads || []).filter((t) => {
       if (!q) return true;
       return (
         String(t.title || '').toLowerCase().includes(q) ||
-        String(t.subtitle || '').toLowerCase().includes(q)
+        String(t.subtitle || '').toLowerCase().includes(q) ||
+        String(t.role || '').toLowerCase().includes(q)
       );
     });
 
@@ -2113,22 +2109,27 @@
     els.messagesThreadsList.classList.remove('hidden');
     els.messagesThreadsEmpty.classList.add('hidden');
 
+    const myId = state.user ? state.user.id : '';
     els.messagesThreadsList.innerHTML = filtered
       .map((t) => {
-        const active = t.staffId === state.activeMessageStaffId;
+        const pid = t.partnerId || t.staffId;
+        const active = pid === state.activeMessageStaffId;
         const avatarHtml = t.avatarUrl && t.avatarUrl.startsWith('data:image/')
           ? `<img src="${escapeHtml(t.avatarUrl)}" alt="" />`
           : escapeHtml(getUserInitials(t.title, t.subtitle));
         const preview = t.lastMessage
-          ? `${t.lastSenderRole === 'admin' ? 'You: ' : ''}${t.lastMessage}`
-          : 'No messages yet';
+          ? `${t.lastSenderId === myId ? 'You: ' : ''}${t.lastMessage}`
+          : t.subtitle || 'Start a conversation';
+        const roleTag = t.role === 'admin'
+          ? '<span class="msg-role-tag msg-role-admin">Admin</span>'
+          : '<span class="msg-role-tag msg-role-staff">Staff</span>';
         return `
-          <button type="button" class="msg-thread-btn ${active ? 'active' : ''}" data-thread-staff-id="${escapeHtml(t.staffId)}">
+          <button type="button" class="msg-thread-btn ${active ? 'active' : ''}" data-thread-staff-id="${escapeHtml(pid)}">
             <span class="msg-thread-avatar">${avatarHtml}</span>
             <span class="msg-thread-info">
               <span class="msg-thread-top">
                 <span class="msg-thread-name">${escapeHtml(t.title)}</span>
-                ${t.unreadCount > 0 ? `<span class="msg-thread-unread">${t.unreadCount}</span>` : ''}
+                ${t.unreadCount > 0 ? `<span class="msg-thread-unread">${t.unreadCount}</span>` : roleTag}
               </span>
               <span class="msg-thread-preview">${escapeHtml(preview)}</span>
             </span>
@@ -2141,14 +2142,20 @@
   function renderQuickChips() {
     if (!els.chatQuickChips) return;
     const isAdmin = Boolean(state.user && state.user.role === 'admin');
-    if (isAdmin && !state.activeMessageStaffId) {
+    const thread = (state.messageThreads || []).find((t) => (t.partnerId || t.staffId) === state.activeMessageStaffId);
+    if (!thread) {
       els.chatQuickChips.classList.add('hidden');
       els.chatQuickChips.innerHTML = '';
       return;
     }
-    const chips = isAdmin
-      ? ['Permissions updated — please refresh.', 'Approved! You can access it now.', 'Checking on this now.']
-      : ['Please grant me Read access.', 'Please grant me Edit permission.', 'Need help with L1 evaluation.'];
+    let chips;
+    if (isAdmin) {
+      chips = ['Permissions updated — please refresh.', 'Approved! You can access it now.', 'Checking on this now.'];
+    } else if (thread.role === 'admin') {
+      chips = ['Please grant me Read access.', 'Please grant me Edit permission.', 'Need help with L1 evaluation.'];
+    } else {
+      chips = ['Hi! Can you check this contract?', 'Please verify the CIDA details.', 'Thank you!'];
+    }
     els.chatQuickChips.classList.remove('hidden');
     els.chatQuickChips.innerHTML = chips
       .map((txt) => `<button type="button" class="chat-quick-chip" data-quick-msg="${escapeHtml(txt)}">${escapeHtml(txt)}</button>`)
@@ -2156,29 +2163,11 @@
   }
 
   function renderChatThreadHeader() {
-    const isAdmin = Boolean(state.user && state.user.role === 'admin');
-    if (!isAdmin) {
-      const adminThread = (state.messageThreads || [])[0] || null;
-      const adminName = adminThread && adminThread.title ? adminThread.title : 'Portal Administrator';
-      const adminSub = adminThread && adminThread.subtitle ? adminThread.subtitle : 'Direct support & permission requests';
-      renderAvatarInto(els.chatPartnerAvatar, {
-        fullName: adminName,
-        email: adminSub,
-        avatarUrl: adminThread ? adminThread.avatarUrl : ''
-      });
-      els.chatPartnerName.textContent = adminName;
-      els.chatPartnerSub.textContent = adminSub;
-      els.chatInput.placeholder = `Write a message to ${adminName}...`;
-      els.chatForm.classList.remove('hidden');
-      renderQuickChips();
-      return;
-    }
-
-    const thread = (state.messageThreads || []).find((t) => t.staffId === state.activeMessageStaffId);
+    const thread = (state.messageThreads || []).find((t) => (t.partnerId || t.staffId) === state.activeMessageStaffId);
     if (!thread) {
       els.chatPartnerAvatar.textContent = '💬';
-      els.chatPartnerName.textContent = 'Select a Staff Member';
-      els.chatPartnerSub.textContent = 'Choose a conversation on the left to read and reply.';
+      els.chatPartnerName.textContent = 'Select a Team Member';
+      els.chatPartnerSub.textContent = 'Choose Admin or a Staff colleague on the left to chat.';
       els.chatForm.classList.add('hidden');
       renderQuickChips();
       return;
@@ -2190,8 +2179,8 @@
       avatarUrl: thread.avatarUrl
     });
     els.chatPartnerName.textContent = thread.title;
-    els.chatPartnerSub.textContent = thread.subtitle || 'Staff Member';
-    els.chatInput.placeholder = `Reply to ${thread.title}...`;
+    els.chatPartnerSub.textContent = thread.subtitle || (thread.role === 'admin' ? 'Portal Admin' : 'Staff Member');
+    els.chatInput.placeholder = `Message ${thread.title}...`;
     els.chatForm.classList.remove('hidden');
     renderQuickChips();
   }
@@ -2209,7 +2198,7 @@
 
   function renderChatMessages() {
     const msgs = state.activeMessages || [];
-    const myRole = state.user && state.user.role === 'admin' ? 'admin' : 'staff';
+    const myId = state.user ? state.user.id : '';
 
     if (msgs.length === 0) {
       els.chatThreadBody.classList.add('hidden');
@@ -2229,10 +2218,10 @@
         lastDay = dayLabel;
         htmlParts.push(`<div class="chat-date-divider">${escapeHtml(dayLabel)}</div>`);
       }
-      const mine = m.senderRole === myRole;
+      const mine = m.senderId === myId;
       const timeStr = m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
       const who = mine ? 'You' : m.senderName || (m.senderRole === 'admin' ? 'Admin' : 'Staff');
-      const isReadByOther = myRole === 'admin' ? m.readByStaff : m.readByAdmin;
+      const isReadByOther = Boolean(m.readByRecipient);
       const receiptHtml = mine
         ? `<span class="chat-receipt">${isReadByOther ? '✓✓ Read' : '✓ Sent'}</span>`
         : '';
@@ -2268,25 +2257,21 @@
     }
   }
 
-  async function openMessagesView(targetStaffId = null, options = {}) {
-    const isAdmin = Boolean(state.user && state.user.role === 'admin');
-    els.messagesPageTitle.textContent = isAdmin ? 'Staff Messages' : 'Message Admin';
-    els.messagesPageSub.textContent = isAdmin
-      ? 'Read messages from staff members and reply directly.'
-      : 'Send a direct message or permission request to the Portal Admin.';
+  async function openMessagesView(targetPartnerId = null, options = {}) {
+    els.messagesPageTitle.textContent = 'Team Messages';
+    els.messagesPageSub.textContent = 'Chat directly with Admin or other Staff members.';
 
     switchView('messages', options);
     await loadMessageSummary(true);
 
-    if (!isAdmin) {
-      state.activeMessageStaffId = state.user ? state.user.id : null;
-    } else if (targetStaffId) {
-      state.activeMessageStaffId = targetStaffId;
+    if (targetPartnerId && state.messageThreads.some((t) => (t.partnerId || t.staffId) === targetPartnerId)) {
+      state.activeMessageStaffId = targetPartnerId;
     } else if (
       !state.activeMessageStaffId ||
-      !state.messageThreads.some((t) => t.staffId === state.activeMessageStaffId)
+      !state.messageThreads.some((t) => (t.partnerId || t.staffId) === state.activeMessageStaffId)
     ) {
-      state.activeMessageStaffId = state.messageThreads.length > 0 ? state.messageThreads[0].staffId : null;
+      const first = state.messageThreads[0];
+      state.activeMessageStaffId = first ? first.partnerId || first.staffId : null;
     }
 
     renderMessageThreads();

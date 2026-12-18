@@ -2593,6 +2593,22 @@ textarea.field-control {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.msg-role-tag {
+  font-size: 0.65rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 999px;
+  flex: 0 0 auto;
+}
+.msg-role-admin {
+  background: #fef3c7;
+  color: #92400e;
+}
+.msg-role-staff {
+  background: #e2e8f0;
+  color: #475569;
+}
 .msg-thread-preview {
   font-size: 0.76rem;
   color: var(--muted);

@@ -594,7 +594,26 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
       200
     );
 
-    // 5c. Staff <-> Admin Direct Messaging (works even when Staff has No contract permissions)
+    // 5c. Team Direct Messaging (Staff <-> Admin AND Staff <-> Staff, private per pair)
+    const staff2Reg = await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Kamal Silva',
+        email: 'kamal@rda.gov.lk',
+        designation: 'Quantity Surveyor',
+        password: 'kamal-pass-123'
+      })
+    }).then((r) => r.json());
+    const staff2Id = staff2Reg.user.id;
+    await fetch(`${base}/api/admin/users/${staff2Id}/approve`, { method: 'POST', headers: adminHeaders });
+    const staff2Login = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'kamal@rda.gov.lk', password: 'kamal-pass-123' })
+    }).then((r) => r.json());
+    const staff2Headers = { Authorization: `Bearer ${staff2Login.token}` };
+
     const staffSendMsg = await fetch(`${base}/api/messages/thread/${staffId}`, {
       method: 'POST',
       headers: { ...staffHeaders, 'Content-Type': 'application/json' },
@@ -603,13 +622,21 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
     assert.equal(staffSendMsg.ok, true);
     assert.equal(staffSendMsg.message.senderRole, 'staff');
 
-    // Staff cannot read or post to another user's thread
-    const forbiddenThread = await fetch(`${base}/api/messages/thread/other-user-id`, {
-      headers: staffHeaders
-    });
-    assert.equal(forbiddenThread.status, 403);
+    // Staff 1 messages Staff 2 directly (Staff <-> Staff)
+    const peerSend = await fetch(`${base}/api/messages/thread/${staff2Id}`, {
+      method: 'POST',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Hi Kamal, please check LOT-02 calculations.' })
+    }).then((r) => r.json());
+    assert.equal(peerSend.ok, true);
 
-    // Admin sees unread thread and notification, reads thread, and replies
+    const staff2Read = await fetch(`${base}/api/messages/thread/${staffId}`, {
+      headers: staff2Headers
+    }).then((r) => r.json());
+    assert.equal(staff2Read.messages.length, 1);
+    assert.equal(staff2Read.messages[0].text, 'Hi Kamal, please check LOT-02 calculations.');
+
+    // Admin sees only Admin's thread with Staff 1 (NOT Staff 1 <-> Staff 2 private chat)
     const adminThreadsBefore = await fetch(`${base}/api/messages/threads`, { headers: adminHeaders }).then((r) => r.json());
     assert.equal(adminThreadsBefore.totalUnread, 1);
 
@@ -636,6 +663,9 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
       headers: staffHeaders
     }).then((r) => r.json());
     assert.equal(staffReadThread.messages.length, 2);
+
+    // Clean up extra test staff user
+    await fetch(`${base}/api/admin/users/${staff2Id}`, { method: 'DELETE', headers: adminHeaders });
 
     // 6. Rejecting user revokes active session immediately and blocks login
     const rejectRes = await fetch(`${base}/api/admin/users/${staffId}/reject`, {

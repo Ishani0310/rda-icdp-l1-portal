@@ -460,7 +460,7 @@ app.get('/api/notifications', requireAuth, async (req, res, next) => {
   }
 });
 
-// Staff <-> Admin Direct Messaging
+// Team Direct Messaging (Admin <-> Staff and Staff <-> Staff)
 app.get('/api/messages/threads', requireAuth, async (req, res, next) => {
   try {
     const threads = await storage.listMessageThreads({ currentUser: req.user });
@@ -471,14 +471,17 @@ app.get('/api/messages/threads', requireAuth, async (req, res, next) => {
   }
 });
 
-app.get('/api/messages/thread/:staffId', requireAuth, async (req, res, next) => {
+app.get('/api/messages/thread/:partnerId', requireAuth, async (req, res, next) => {
   try {
     const messages = await storage.getThreadMessages({
-      staffId: req.params.staffId,
+      partnerId: req.params.partnerId,
       currentUser: req.user
     });
     res.json({ ok: true, messages });
   } catch (err) {
+    if (err && err.code === 'NOT_FOUND') {
+      return res.status(404).json({ error: err.message });
+    }
     if (err && err.code === 'FORBIDDEN') {
       return res.status(403).json({ error: err.message });
     }
@@ -486,15 +489,18 @@ app.get('/api/messages/thread/:staffId', requireAuth, async (req, res, next) => 
   }
 });
 
-app.post('/api/messages/thread/:staffId', requireAuth, async (req, res, next) => {
+app.post('/api/messages/thread/:partnerId', requireAuth, async (req, res, next) => {
   try {
     const message = await storage.createMessage({
-      staffId: req.params.staffId,
+      partnerId: req.params.partnerId,
       senderUser: req.user,
       text: req.body && req.body.text
     });
     res.status(201).json({ ok: true, message });
   } catch (err) {
+    if (err && err.code === 'NOT_FOUND') {
+      return res.status(404).json({ error: err.message });
+    }
     if (err && err.code === 'FORBIDDEN') {
       return res.status(403).json({ error: err.message });
     }

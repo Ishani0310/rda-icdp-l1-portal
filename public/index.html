@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=15" />
+  <link rel="stylesheet" href="/styles.css?v=16" />
 </head>
 
 <body>
@@ -198,7 +198,7 @@
           </button>
           <button id="nav-messages-btn" type="button" class="side-nav-item">
             <span class="side-nav-icon">💬</span>
-            <span id="nav-messages-label">Message Admin</span>
+            <span id="nav-messages-label">Messages</span>
             <span id="side-msg-badge" class="side-badge hidden">0</span>
           </button>
           <button id="nav-contracts-btn" type="button" class="side-nav-item">
@@ -302,7 +302,7 @@
             </div>
             <div class="dash-banner-actions">
               <button id="dash-msg-btn" type="button" class="btn btn-ghost notif-banner-btn" aria-label="Open messages">
-                💬 <span id="dash-msg-label">Message Admin</span>
+                💬 <span id="dash-msg-label">Messages</span>
                 <span id="dash-msg-badge" class="notif-inline-badge hidden">0</span>
               </button>
               <button id="dash-notif-btn" type="button" class="btn btn-ghost notif-banner-btn" aria-label="Open notifications">
@@ -716,13 +716,13 @@
           </div>
 
           <div id="messages-shell" class="messages-shell panel">
-            <div id="messages-threads-pane" class="messages-threads-pane hidden">
+            <div id="messages-threads-pane" class="messages-threads-pane">
               <div class="messages-threads-head">
-                <input id="messages-search" type="search" class="search-input" placeholder="Search staff member..." />
+                <input id="messages-search" type="search" class="search-input" placeholder="Search Admin or Staff..." />
               </div>
               <div id="messages-threads-list" class="messages-threads-list"></div>
               <div id="messages-threads-empty" class="empty-state hidden" style="padding: 20px 12px;">
-                <p>No approved staff accounts yet.</p>
+                <p>No team members found.</p>
               </div>
             </div>
 
@@ -857,7 +857,7 @@
   </div>
 
   <script src="/l1-schema.js?v=3"></script>
-  <script src="/app.js?v=15"></script>
+  <script src="/app.js?v=16"></script>
 </body>
 
 </html>
