@@ -996,46 +996,41 @@ textarea.field-control {
 }
 
 .existing-contractor-card {
-  background: #fffdf6;
-  border: 1px solid #edd082;
-  border-left: 5px solid #d9822b;
-  border-radius: var(--radius);
-  padding: 18px 20px;
-  box-shadow: var(--shadow);
+  background: linear-gradient(180deg, #fffcf3 0%, #ffffff 100%);
+  border: 1px solid #ecd38c;
+  border-top: 4px solid #d9822b;
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 4px 16px rgba(22, 34, 53, 0.08);
 }
 
 .existing-card-head {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 14px;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.existing-card-head h3 {
-  margin: 8px 0 4px;
-  font-size: 1.15rem;
+.existing-card-title-wrap h3 {
+  margin: 10px 0 4px;
+  font-size: 1.25rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .existing-card-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
 }
 
-.existing-details-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 12px;
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 14px;
-}
-
-.existing-detail-wide {
-  grid-column: 1 / -1;
+@media (max-width: 560px) {
+  .existing-contractor-card {
+    padding: 15px;
+  }
+  .existing-card-actions .btn {
+    width: 100%;
+    text-align: center;
+  }
 }
 
 .field-extras {

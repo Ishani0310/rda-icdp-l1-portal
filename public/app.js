@@ -522,34 +522,19 @@
   }
 
   function buildDuplicateDetailsCard(ex) {
-    const qual = ex.qualification || 'Pending';
-    const qualClass =
-      qual === 'Responsive' ? 'pill-pass' : qual === 'Non-Responsive' ? 'pill-fail' : 'pill-warn';
     return `
       <div class="existing-contractor-card">
         <div class="existing-card-head">
-          <div>
+          <div class="existing-card-title-wrap">
             <span class="pill pill-warn">Already Entered in This Contract</span>
             <h3>${escapeHtml(ex.bidderName)}</h3>
-            <p class="muted">You cannot add the same contractor twice under the same Contract Number. View or edit their existing details below.</p>
+            <p class="muted">You cannot add the same contractor twice under the same Contract Number. View or edit their existing details using the buttons below.</p>
           </div>
           <div class="existing-card-actions">
             <button type="button" class="btn btn-primary" id="open-existing-cida-btn" data-existing-id="${escapeHtml(ex.id)}">Edit Contractor Details</button>
             <button type="button" class="btn btn-secondary" id="summary-existing-cida-btn" data-existing-id="${escapeHtml(ex.id)}">View Full Summary</button>
             <button type="button" class="btn btn-secondary" id="reset-duplicate-cida-btn">Enter Different CIDA No.</button>
           </div>
-        </div>
-        <div class="existing-details-grid">
-          <div><span class="muted">ICTAD / CIDA Reg No.</span><br><strong>${escapeHtml(ex.cidaRegNo || '—')}</strong></div>
-          <div><span class="muted">Grade</span><br><strong>${escapeHtml(ex.grade || '—')}</strong></div>
-          <div><span class="muted">CIDA Expiry Date</span><br><strong>${escapeHtml(ex.cidaExpiryDate || '—')}</strong></div>
-          <div><span class="muted">Specialty</span><br><strong>${escapeHtml(ex.specialty || '—')}</strong></div>
-          <div><span class="muted">VAT No.</span><br><strong>${escapeHtml(ex.vatNo || '—')}</strong></div>
-          <div><span class="muted">Qualification</span><br><span class="pill ${qualClass}">${escapeHtml(qual)}</span></div>
-          <div><span class="muted">Sub Total 1 (Rs)</span><br><strong>${ex.subTotal1 !== null ? formatNumber(ex.subTotal1) : '—'}</strong></div>
-          <div><span class="muted">Rank</span><br><strong>${ex.rank ? `#${ex.rank}` : '—'}</strong></div>
-          <div class="existing-detail-wide"><span class="muted">Bidder's Address</span><br><strong>${escapeHtml(ex.address || '—')}</strong></div>
-          ${ex.remarks ? `<div class="existing-detail-wide"><span class="muted">Evaluator Remarks</span><br><strong>${escapeHtml(ex.remarks)}</strong></div>` : ''}
         </div>
       </div>
     `;
@@ -793,7 +778,7 @@
               : '';
 
       const extrasHtml =
-        field.type === 'computed'
+        field.type === 'computed' || dupMode
           ? ''
           : `
             <div class="field-extras">
