@@ -59,9 +59,9 @@
       title: '1. Bidder Information',
       subtitle: 'Registration, CIDA grade, specialty, and tax details (L1 Rows 4–10)',
       fields: [
+        { key: 'cidaRegNo', row: 6, label: 'ICTAD / CIDA Reg No.', type: 'text', required: true },
         { key: 'bidderName', row: 4, label: 'Bidder / Contractor Name', type: 'text', required: true },
         { key: 'address', row: 5, label: "Bidder's Address", type: 'textarea' },
-        { key: 'cidaRegNo', row: 6, label: 'ICTAD / CIDA Reg No.', type: 'text' },
         { key: 'cidaExpiryDate', row: 7, label: 'CIDA Registration Expiry Date', type: 'text' },
         { key: 'grade', row: 8, label: 'Grade', type: 'text' },
         { key: 'specialty', row: 9, label: 'Specialty', reqKey: 'specialty', type: 'text' },

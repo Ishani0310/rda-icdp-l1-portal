@@ -116,17 +116,30 @@ test('Multi-contract API endpoints isolate contractors and calculate ranks per C
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        cidaRegNo: 'C-101',
         bidderName: 'Contractor Alpha',
         arithmeticalBidPrice: 600000000,
         qualification: 'Responsive'
       })
     }).then((r) => r.json());
+    assert.equal(b1.contractor.cidaRegNo, 'C-101');
     assert.equal(b1.contractor.bidderName, 'Contractor Alpha');
+
+    const dupCida = await fetch(`${base}/api/contracts/${c1.contract.id}/contractors`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        cidaRegNo: 'c-101',
+        bidderName: 'Duplicate CIDA in Same Contract'
+      })
+    });
+    assert.equal(dupCida.status, 400);
 
     const b2 = await fetch(`${base}/api/contracts/${c1.contract.id}/contractors`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        cidaRegNo: 'C-102',
         bidderName: 'Contractor Beta',
         arithmeticalBidPrice: 520000000,
         qualification: 'Responsive'
@@ -138,7 +151,8 @@ test('Multi-contract API endpoints isolate contractors and calculate ranks per C
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        bidderName: 'Contractor Gamma',
+        cidaRegNo: 'C-101',
+        bidderName: 'Contractor Alpha in Lot 2',
         arithmeticalBidPrice: 330000000,
         qualification: 'Responsive'
       })

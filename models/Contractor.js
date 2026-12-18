@@ -3,9 +3,9 @@ const mongoose = require('mongoose');
 const contractorSchema = new mongoose.Schema(
   {
     contractId: { type: String, required: true, index: true },
+    cidaRegNo: { type: String, required: true, trim: true },
     bidderName: { type: String, required: true, trim: true },
     address: { type: String, default: '' },
-    cidaRegNo: { type: String, default: '' },
     cidaExpiryDate: { type: String, default: '' },
     grade: { type: String, default: '' },
     specialty: { type: String, default: '' },
@@ -83,6 +83,11 @@ const contractorSchema = new mongoose.Schema(
   {
     timestamps: true
   }
+);
+
+contractorSchema.index(
+  { contractId: 1, cidaRegNo: 1 },
+  { unique: true, partialFilterExpression: { cidaRegNo: { $gt: '' } } }
 );
 
 module.exports = mongoose.model('Contractor', contractorSchema);

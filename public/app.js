@@ -685,6 +685,16 @@
   async function saveCurrentForm() {
     if (!state.activeContractId) return;
 
+    if (!state.formData.cidaRegNo || !String(state.formData.cidaRegNo).trim()) {
+      state.activeSectionIndex = 0;
+      renderForm();
+      pushRoute('form');
+      showToast('Please enter the ICTAD / CIDA Reg No. first.', true);
+      const cidaInput = els.formFieldsContainer.querySelector('[data-field-key="cidaRegNo"]');
+      if (cidaInput) cidaInput.focus();
+      return;
+    }
+
     if (!state.formData.bidderName || !String(state.formData.bidderName).trim()) {
       state.activeSectionIndex = 0;
       renderForm();
@@ -796,6 +806,7 @@
       </div>
 
       <div class="summary-meta-grid">
+        <div><span class="muted">ICTAD / CIDA Reg No.</span><br><strong>${escapeHtml(c.cidaRegNo || '—')}</strong></div>
         <div><span class="muted">Contractor Name</span><br><strong>${escapeHtml(c.bidderName)}</strong></div>
         <div><span class="muted">Qualification</span><br><strong>${escapeHtml(c.qualification || 'Pending')}</strong></div>
         <div><span class="muted">Sub Total 1 (Rs)</span><br><strong>${formatNumber(c.subTotal1)}</strong></div>
