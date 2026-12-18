@@ -708,6 +708,21 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
         }
       })
     });
+    const adminNotice = await fetch(`${base}/api/messages/thread/${staffId}`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ text: 'Important notice from Admin even while replies are blocked.' })
+    });
+    assert.equal(adminNotice.status, 201);
+
+    const threadsWithAdminReadOnly = await fetch(`${base}/api/messages/threads`, { headers: staffHeaders }).then((r) => r.json());
+    const adminThreadEntry = threadsWithAdminReadOnly.threads.find((t) => t.role === 'admin');
+    assert.ok(adminThreadEntry);
+    assert.equal(adminThreadEntry.canSend, false);
+
+    const staffCanStillReadAdmin = await fetch(`${base}/api/messages/thread/${staffId}`, { headers: staffHeaders }).then((r) => r.json());
+    assert.equal(staffCanStillReadAdmin.messages.some((m) => m.text.includes('Important notice from Admin')), true);
+
     const blockedAdminSend = await fetch(`${base}/api/messages/thread/${staffId}`, {
       method: 'POST',
       headers: { ...staffHeaders, 'Content-Type': 'application/json' },

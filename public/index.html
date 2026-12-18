@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=18" />
+  <link rel="stylesheet" href="/styles.css?v=19" />
 </head>
 
 <body>
@@ -763,6 +763,10 @@
 
               <div id="chat-quick-chips" class="chat-quick-chips"></div>
 
+              <div id="chat-readonly-notice" class="chat-readonly-notice hidden">
+                🔒 Replying to Admin is currently disabled for your account. You can read Admin's messages above.
+              </div>
+
               <form id="chat-form" class="chat-composer">
                 <input id="chat-input" type="text" maxlength="2000" required placeholder="Type a message..." autocomplete="off" />
                 <button id="chat-send-btn" type="submit" class="btn btn-primary chat-send-btn">Send ➤</button>
@@ -888,7 +892,7 @@
   </div>
 
   <script src="/l1-schema.js?v=3"></script>
-  <script src="/app.js?v=18"></script>
+  <script src="/app.js?v=19"></script>
 </body>
 
 </html>

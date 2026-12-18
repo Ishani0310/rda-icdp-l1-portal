@@ -154,6 +154,7 @@
     chatThreadBody: document.getElementById('chat-thread-body'),
     chatEmpty: document.getElementById('chat-empty'),
     chatQuickChips: document.getElementById('chat-quick-chips'),
+    chatReadonlyNotice: document.getElementById('chat-readonly-notice'),
     chatForm: document.getElementById('chat-form'),
     chatInput: document.getElementById('chat-input'),
     chatSendBtn: document.getElementById('chat-send-btn'),
@@ -452,9 +453,8 @@
     [els.navSettingsBtn, els.openSettingsInlineBtn, els.summaryEditBtn].forEach((el) => {
       if (el) el.classList.toggle('hidden', !canEdit);
     });
-    const canAnyChat = hasPermission('canMessageAdmin') || hasPermission('canMessageStaff');
     [els.navMessagesBtn, els.dashMsgBtn].forEach((el) => {
-      if (el) el.classList.toggle('hidden', !canAnyChat);
+      if (el) el.classList.remove('hidden');
     });
   }
 
@@ -2169,7 +2169,7 @@
     if (!els.chatQuickChips) return;
     const isAdmin = Boolean(state.user && state.user.role === 'admin');
     const thread = (state.messageThreads || []).find((t) => (t.partnerId || t.staffId) === state.activeMessageStaffId);
-    if (!thread) {
+    if (!thread || thread.canSend === false) {
       els.chatQuickChips.classList.add('hidden');
       els.chatQuickChips.innerHTML = '';
       return;
@@ -2192,13 +2192,11 @@
     const isAdmin = Boolean(state.user && state.user.role === 'admin');
     const thread = (state.messageThreads || []).find((t) => (t.partnerId || t.staffId) === state.activeMessageStaffId);
     if (!thread) {
-      const noChatAllowed = !hasPermission('canMessageAdmin') && !hasPermission('canMessageStaff');
-      els.chatPartnerAvatar.textContent = noChatAllowed ? '🚫' : '💬';
-      els.chatPartnerName.textContent = noChatAllowed ? 'Messaging Restricted' : 'Select a Team Member';
-      els.chatPartnerSub.textContent = noChatAllowed
-        ? 'Your chat permissions have been disabled by the Admin.'
-        : 'Choose Admin or a Staff colleague on the left to chat.';
+      els.chatPartnerAvatar.textContent = '💬';
+      els.chatPartnerName.textContent = 'Select a Team Member';
+      els.chatPartnerSub.textContent = 'Choose Admin or a Staff colleague on the left to chat.';
       els.chatForm.classList.add('hidden');
+      if (els.chatReadonlyNotice) els.chatReadonlyNotice.classList.add('hidden');
       if (els.chatPermControls) els.chatPermControls.classList.add('hidden');
       renderQuickChips();
       return;
@@ -2211,8 +2209,12 @@
     });
     els.chatPartnerName.textContent = thread.title;
     els.chatPartnerSub.textContent = thread.subtitle || (thread.role === 'admin' ? 'Portal Admin' : 'Staff Member');
+    const canSendHere = thread.canSend !== false;
     els.chatInput.placeholder = `Message ${thread.title}...`;
-    els.chatForm.classList.remove('hidden');
+    els.chatForm.classList.toggle('hidden', !canSendHere);
+    if (els.chatReadonlyNotice) {
+      els.chatReadonlyNotice.classList.toggle('hidden', canSendHere);
+    }
 
     if (els.chatPermControls) {
       const showPerms = isAdmin && thread.role !== 'admin';
