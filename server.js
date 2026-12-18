@@ -277,6 +277,40 @@ app.get('/api/auth/me', requireAuth, (req, res) => {
   res.json({ ok: true, user: req.user });
 });
 
+app.put('/api/auth/profile', requireAuth, async (req, res, next) => {
+  try {
+    if (!req.user || req.user.source !== 'db') {
+      return res.status(400).json({ error: 'Environment Admin accounts are managed via server variables.' });
+    }
+    const { fullName, email, designation, avatarUrl } = req.body || {};
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (hasEnvAdmin() && cleanEmail === ADMIN_EMAIL) {
+      return res.status(409).json({ error: 'Another account already uses this email address.' });
+    }
+    const updated = await storage.updateUserProfile(req.user.id, {
+      fullName,
+      email: cleanEmail,
+      designation,
+      avatarUrl
+    });
+    if (!updated) {
+      return res.status(404).json({ error: 'User account not found' });
+    }
+    const sessionUser = { ...updated, source: 'db' };
+    const session = activeSessions.get(req.authToken);
+    if (session) session.user = sessionUser;
+    return res.json({ ok: true, user: sessionUser });
+  } catch (err) {
+    if (err && err.code === 'DUPLICATE_EMAIL') {
+      return res.status(409).json({ error: err.message });
+    }
+    if (err && err.code === 'VALIDATION') {
+      return res.status(400).json({ error: err.message });
+    }
+    return next(err);
+  }
+});
+
 app.post('/api/auth/logout', requireAuth, (req, res) => {
   activeSessions.delete(req.authToken);
   res.json({ ok: true });

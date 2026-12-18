@@ -14,6 +14,7 @@
     authRequired: true,
     setupRequired: false,
     user: null,
+    profileDraftAvatar: '',
     dashboard: null,
     notifications: [],
     notifFilter: 'all',
@@ -84,6 +85,7 @@
     pendingUsersBadge: document.getElementById('pending-users-badge'),
     sideAuthGroup: document.getElementById('side-auth-group'),
     sideUserInfo: document.getElementById('side-user-info'),
+    sideUserAvatar: document.getElementById('side-user-avatar'),
     sideUserName: document.getElementById('side-user-name'),
     sideUserMeta: document.getElementById('side-user-meta'),
     navLogoutBtn: document.getElementById('nav-logout-btn'),
@@ -119,6 +121,24 @@
     viewSummary: document.getElementById('view-summary'),
     viewSettings: document.getElementById('view-settings'),
     viewUsers: document.getElementById('view-users'),
+    viewProfile: document.getElementById('view-profile'),
+
+    profileBackBtn: document.getElementById('profile-back-btn'),
+    profileAvatarPreview: document.getElementById('profile-avatar-preview'),
+    profileCardName: document.getElementById('profile-card-name'),
+    profileCardRole: document.getElementById('profile-card-role'),
+    profileRoleBadge: document.getElementById('profile-role-badge'),
+    profileStatusBadge: document.getElementById('profile-status-badge'),
+    profilePhotoInput: document.getElementById('profile-photo-input'),
+    profileUploadBtn: document.getElementById('profile-upload-btn'),
+    profileRemovePhotoBtn: document.getElementById('profile-remove-photo-btn'),
+    profileForm: document.getElementById('profile-form'),
+    profileEnvNote: document.getElementById('profile-env-note'),
+    profileName: document.getElementById('profile-name'),
+    profileDesignation: document.getElementById('profile-designation'),
+    profileEmail: document.getElementById('profile-email'),
+    profileError: document.getElementById('profile-error'),
+    profileSaveBtn: document.getElementById('profile-save-btn'),
 
     dashWelcomeTitle: document.getElementById('dash-welcome-title'),
     dashWelcomeSub: document.getElementById('dash-welcome-sub'),
@@ -310,6 +330,28 @@
     updateUserUI();
   }
 
+  function getUserInitials(name, email) {
+    const src = String(name || email || 'U').trim();
+    const parts = src.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+    return src.slice(0, 2).toUpperCase();
+  }
+
+  function renderAvatarInto(el, userObj, fallbackName, fallbackEmail) {
+    if (!el) return;
+    const avatar = userObj && userObj.avatarUrl ? String(userObj.avatarUrl) : '';
+    if (avatar && avatar.startsWith('data:image/')) {
+      el.innerHTML = `<img src="${escapeHtml(avatar)}" alt="Profile photo" />`;
+    } else {
+      el.textContent = getUserInitials(
+        (userObj && userObj.fullName) || fallbackName,
+        (userObj && userObj.email) || fallbackEmail
+      );
+    }
+  }
+
   function updateUserUI() {
     const user = state.user;
     const isAdmin = Boolean(user && user.role === 'admin');
@@ -320,6 +362,7 @@
       els.sideUserName.textContent = user.fullName || user.email || 'User';
       const roleLabel = isAdmin ? 'Admin' : 'Staff';
       els.sideUserMeta.textContent = user.designation ? `${roleLabel} · ${user.designation}` : roleLabel;
+      renderAvatarInto(els.sideUserAvatar, user);
     } else {
       els.sideUserInfo.classList.add('hidden');
     }
@@ -333,6 +376,7 @@
     if (viewName === 'dashboard') return '#dashboard';
     if (viewName === 'contracts') return '#contracts';
     if (viewName === 'users') return '#users';
+    if (viewName === 'profile') return '#profile';
     if (viewName === 'settings') {
       return state.editingContractId
         ? `#contract/${encodeURIComponent(state.editingContractId)}/settings`
@@ -386,6 +430,7 @@
       viewName !== 'dashboard' &&
       viewName !== 'contracts' &&
       viewName !== 'users' &&
+      viewName !== 'profile' &&
       !(viewName === 'settings' && !state.editingContractId);
     els.sideActiveContractGroup.classList.toggle('hidden', !inContract);
     if (inContract && state.activeContract) {
@@ -399,6 +444,7 @@
     els.navAddBtn.classList.toggle('active', viewName === 'form');
     els.navSettingsBtn.classList.toggle('active', viewName === 'settings' && Boolean(state.editingContractId));
     els.navUsersBtn.classList.toggle('active', viewName === 'users');
+    els.sideUserInfo.classList.toggle('active', viewName === 'profile');
 
     if (state.contracts.length > 0) {
       els.sideQuickContractsGroup.classList.remove('hidden');
@@ -428,10 +474,12 @@
     els.viewSummary.classList.toggle('hidden', viewName !== 'summary');
     els.viewSettings.classList.toggle('hidden', viewName !== 'settings');
     els.viewUsers.classList.toggle('hidden', viewName !== 'users');
+    els.viewProfile.classList.toggle('hidden', viewName !== 'profile');
 
     if (viewName === 'dashboard') state.currentRouteMode = 'dashboard';
     else if (viewName === 'contracts') state.currentRouteMode = 'contracts';
     else if (viewName === 'users') state.currentRouteMode = 'users';
+    else if (viewName === 'profile') state.currentRouteMode = 'profile';
     else if (viewName === 'list') state.currentRouteMode = `list:${state.activeContractId}`;
     else if (viewName === 'settings') state.currentRouteMode = `settings:${state.editingContractId || 'new'}`;
     else if (viewName === 'summary') state.currentRouteMode = `summary:${state.activeContractId}:${state.summaryId || ''}`;
@@ -447,6 +495,14 @@
   }
 
   function renderHeader(viewName) {
+    if (viewName === 'profile') {
+      els.headerSheetBadge.textContent = 'ACCOUNT PROFILE';
+      els.headerContractNo.textContent = state.user && state.user.role === 'admin' ? 'Admin' : 'Staff';
+      els.headerProjectTitle.textContent = 'My Profile';
+      els.headerRoadTitle.textContent = 'Update your name, email address, position, and profile photo.';
+      return;
+    }
+
     if (viewName === 'dashboard') {
       els.headerSheetBadge.textContent = 'RDA · ICDP PORTAL';
       els.headerContractNo.textContent = `${state.contracts.length} Contract${state.contracts.length === 1 ? '' : 's'}`;
@@ -1725,6 +1781,67 @@
     }
   }
 
+  function resizeImageToDataUrl(file, maxSize = 256) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read image file.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Invalid image file.'));
+        img.onload = () => {
+          const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.85));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function renderProfileView() {
+    const user = state.user || {};
+    const isEnv = user.source === 'env';
+    const isAdmin = user.role === 'admin';
+    const previewAvatar = state.profileDraftAvatar !== undefined ? state.profileDraftAvatar : user.avatarUrl || '';
+
+    els.profileCardName.textContent = user.fullName || user.email || 'User';
+    els.profileCardRole.textContent = user.designation || (isAdmin ? 'Administrator' : 'Staff Member');
+    els.profileRoleBadge.textContent = isAdmin ? 'Admin' : 'Staff';
+    els.profileStatusBadge.textContent = 'Approved';
+
+    renderAvatarInto(els.profileAvatarPreview, {
+      fullName: els.profileName.value || user.fullName,
+      email: els.profileEmail.value || user.email,
+      avatarUrl: previewAvatar
+    });
+    els.profileRemovePhotoBtn.classList.toggle('hidden', !previewAvatar || isEnv);
+    els.profileUploadBtn.classList.toggle('hidden', isEnv);
+    els.profileEnvNote.classList.toggle('hidden', !isEnv);
+
+    els.profileName.disabled = isEnv;
+    els.profileDesignation.disabled = isEnv;
+    els.profileEmail.disabled = isEnv;
+    els.profileSaveBtn.disabled = isEnv;
+  }
+
+  function openProfileView(options = {}) {
+    const user = state.user || {};
+    state.profileDraftAvatar = user.avatarUrl || '';
+    els.profileError.classList.add('hidden');
+    els.profileName.value = user.fullName || '';
+    els.profileDesignation.value = user.designation || '';
+    els.profileEmail.value = user.email || '';
+    renderProfileView();
+    switchView('profile', options);
+  }
+
   async function openUsersView(options = {}) {
     if (!state.user || state.user.role !== 'admin') {
       switchView('contracts', { replace: true });
@@ -1745,6 +1862,11 @@
       state.activeContractId = null;
       state.activeContract = null;
       switchView('contracts', { skipHistory: true });
+      return;
+    }
+
+    if (raw === 'profile') {
+      openProfileView({ skipHistory: true });
       return;
     }
 
@@ -2057,6 +2179,65 @@
   });
 
   els.signoutConfirmBtn.addEventListener('click', performSignOut);
+
+  els.sideUserInfo.addEventListener('click', () => {
+    if (!confirmDiscardIfDirty()) return;
+    openProfileView();
+  });
+
+  els.profileBackBtn.addEventListener('click', async () => {
+    await openDashboard();
+  });
+
+  els.profileUploadBtn.addEventListener('click', () => {
+    els.profilePhotoInput.click();
+  });
+
+  els.profilePhotoInput.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    els.profilePhotoInput.value = '';
+    if (!file) return;
+    els.profileError.classList.add('hidden');
+    try {
+      const dataUrl = await resizeImageToDataUrl(file, 256);
+      state.profileDraftAvatar = dataUrl;
+      renderProfileView();
+      showToast('Photo selected — click Save Profile Changes to apply.');
+    } catch (err) {
+      els.profileError.textContent = err.message;
+      els.profileError.classList.remove('hidden');
+    }
+  });
+
+  els.profileRemovePhotoBtn.addEventListener('click', () => {
+    state.profileDraftAvatar = '';
+    renderProfileView();
+  });
+
+  els.profileForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    els.profileError.classList.add('hidden');
+    try {
+      const res = await api('/api/auth/profile', {
+        method: 'PUT',
+        body: JSON.stringify({
+          fullName: els.profileName.value.trim(),
+          designation: els.profileDesignation.value.trim(),
+          email: els.profileEmail.value.trim(),
+          avatarUrl: state.profileDraftAvatar || ''
+        })
+      });
+      state.user = res.user;
+      state.profileDraftAvatar = res.user.avatarUrl || '';
+      updateUserUI();
+      renderProfileView();
+      renderDashboard();
+      showToast('Profile updated successfully.');
+    } catch (err) {
+      els.profileError.textContent = err.message;
+      els.profileError.classList.remove('hidden');
+    }
+  });
 
   els.navNotifBtn.addEventListener('click', openNotifDrawer);
   els.headerNotifBtn.addEventListener('click', openNotifDrawer);

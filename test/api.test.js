@@ -471,7 +471,7 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
     const approveJson = await approveRes.json();
     assert.equal(approveJson.user.status, 'approved');
 
-    // 5. Approved user can now log in and access portal routes, but cannot access admin routes
+    // 5. Approved user can now log in and update own profile (name, email, designation, avatar), but cannot access admin routes
     const staffLogin = await fetch(`${base}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -480,6 +480,32 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
     assert.equal(staffLogin.ok, true);
     assert.ok(staffLogin.token);
     const staffHeaders = { Authorization: `Bearer ${staffLogin.token}` };
+
+    const profileUpdate = await fetch(`${base}/api/auth/profile`, {
+      method: 'PUT',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Nimal Perera Updated',
+        email: 'nimal@rda.gov.lk',
+        designation: 'Senior Technical Officer',
+        avatarUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+      })
+    }).then((r) => r.json());
+    assert.equal(profileUpdate.ok, true);
+    assert.equal(profileUpdate.user.fullName, 'Nimal Perera Updated');
+    assert.equal(profileUpdate.user.designation, 'Senior Technical Officer');
+    assert.ok(profileUpdate.user.avatarUrl.startsWith('data:image/png'));
+
+    const dupEmailProfile = await fetch(`${base}/api/auth/profile`, {
+      method: 'PUT',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Nimal',
+        email: 'admin@rda.gov.lk',
+        designation: 'Tech'
+      })
+    });
+    assert.equal(dupEmailProfile.status, 409);
 
     assert.equal((await fetch(`${base}/api/contracts`, { headers: staffHeaders })).status, 200);
     assert.equal((await fetch(`${base}/api/admin/users`, { headers: staffHeaders })).status, 403);

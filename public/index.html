@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=11" />
+  <link rel="stylesheet" href="/styles.css?v=12" />
 </head>
 
 <body>
@@ -241,10 +241,14 @@
 
         <div id="side-auth-group" class="side-nav-group">
           <div class="side-nav-label">Account</div>
-          <div id="side-user-info" class="side-user-box hidden">
-            <div id="side-user-name" class="side-user-name"></div>
-            <div id="side-user-meta" class="side-user-meta"></div>
-          </div>
+          <button id="side-user-info" type="button" class="side-user-card hidden" title="View & Edit My Profile">
+            <span id="side-user-avatar" class="side-user-avatar"></span>
+            <span class="side-user-text">
+              <span id="side-user-name" class="side-user-name"></span>
+              <span id="side-user-meta" class="side-user-meta"></span>
+            </span>
+            <span class="side-user-chevron" aria-hidden="true">›</span>
+          </button>
           <button id="nav-logout-btn" type="button" class="side-nav-item">
             <span class="side-nav-icon">🔒</span>
             <span>Sign Out</span>
@@ -624,6 +628,68 @@
             </div>
           </div>
         </section>
+
+        <!-- VIEW 6: MY PROFILE -->
+        <section id="view-profile" class="view-section hidden">
+          <div class="form-topbar">
+            <div>
+              <button id="profile-back-btn" type="button" class="btn btn-link">← Back to Dashboard</button>
+              <h2>My Profile</h2>
+              <p class="muted">Update your name, email address, position, and profile photo.</p>
+            </div>
+          </div>
+
+          <div class="profile-layout">
+            <div class="panel profile-preview-card">
+              <div id="profile-avatar-preview" class="profile-avatar-lg"></div>
+              <h3 id="profile-card-name" class="profile-card-name">User</h3>
+              <p id="profile-card-role" class="muted">Staff</p>
+              <div class="profile-badges-row">
+                <span id="profile-role-badge" class="pill pill-neutral">Staff</span>
+                <span id="profile-status-badge" class="status-pill status-pass">Approved</span>
+              </div>
+
+              <input id="profile-photo-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
+              <div class="profile-photo-actions">
+                <button id="profile-upload-btn" type="button" class="btn btn-sm btn-primary">Upload Photo</button>
+                <button id="profile-remove-photo-btn" type="button" class="btn btn-sm btn-secondary hidden">Remove</button>
+              </div>
+              <p class="profile-photo-hint">JPG, PNG, or WebP (auto-sized neatly)</p>
+            </div>
+
+            <div class="panel profile-form-panel">
+              <h3>Account Details</h3>
+              <p class="muted">Keep your contact details and designation up to date.</p>
+
+              <form id="profile-form" class="profile-form">
+                <div id="profile-env-note" class="notice-banner hidden">
+                  This account is configured via Railway environment variables and cannot be edited here.
+                </div>
+
+                <div class="profile-field">
+                  <label for="profile-name">Full Name</label>
+                  <input id="profile-name" type="text" required placeholder="e.g. Indunil Madhusanka Wijesundara" />
+                </div>
+
+                <div class="profile-field">
+                  <label for="profile-designation">Position / Designation</label>
+                  <input id="profile-designation" type="text" placeholder="e.g. Project Engineer" />
+                </div>
+
+                <div class="profile-field">
+                  <label for="profile-email">Email Address</label>
+                  <input id="profile-email" type="email" required placeholder="you@rda.gov.lk" />
+                </div>
+
+                <div id="profile-error" class="error-text hidden"></div>
+
+                <div class="profile-form-actions">
+                  <button id="profile-save-btn" type="submit" class="btn btn-primary">Save Profile Changes</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
 
@@ -666,7 +732,7 @@
   </div>
 
   <script src="/l1-schema.js?v=3"></script>
-  <script src="/app.js?v=9"></script>
+  <script src="/app.js?v=10"></script>
 </body>
 
 </html>
