@@ -22,7 +22,10 @@
     formData: createEmptyFormData(),
     summaryId: null,
     currentRouteMode: 'contracts',
-    isDirty: false
+    isDirty: false,
+    knownCidaProfiles: [],
+    matchedCidaProfile: null,
+    duplicateInCurrentContract: null
   };
 
   const els = {
@@ -81,6 +84,7 @@
     backToListBtn: document.getElementById('back-to-list-btn'),
     formPageTitle: document.getElementById('form-page-title'),
     saveTopBtn: document.getElementById('save-top-btn'),
+    saveBottomBtn: document.getElementById('save-bottom-btn'),
     sectionNav: document.getElementById('section-nav'),
     activeSectionHeader: document.getElementById('active-section-header'),
     formFieldsContainer: document.getElementById('form-fields-container'),
@@ -453,16 +457,181 @@
     switchView('list', options);
   }
 
-  function openNewForm() {
+  async function loadKnownCidaProfiles() {
+    try {
+      const data = await api('/api/contractors/cida-profiles');
+      state.knownCidaProfiles = data.profiles || [];
+    } catch {
+      state.knownCidaProfiles = [];
+    }
+  }
+
+  async function lookupAndAutofillCida(rawCida, forceToast = false) {
+    if (state.editingId) return;
+    const clean = String(rawCida || '').trim();
+    state.matchedCidaProfile = null;
+    state.duplicateInCurrentContract = null;
+
+    if (!clean) {
+      updateCidaBannerInDom();
+      return;
+    }
+
+    const existingHere = state.contractors.find(
+      (c) => String(c.cidaRegNo || '').trim().toLowerCase() === clean.toLowerCase()
+    );
+    if (existingHere) {
+      state.duplicateInCurrentContract = existingHere;
+      state.activeSectionIndex = 0;
+      renderForm();
+      return;
+    }
+
+    try {
+      const res = await api(`/api/contractors/lookup-cida?cida=${encodeURIComponent(clean)}`);
+      if (!res.found || !res.profile) {
+        updateCidaBannerInDom();
+        if (forceToast) showToast(`No previous contractor found for "${clean}".`);
+        return;
+      }
+
+      const fixed = res.profile.fixedFields || {};
+      let filledCount = 0;
+      for (const [k, v] of Object.entries(fixed)) {
+        if (k === 'cidaRegNo') continue;
+        const cur = state.formData[k];
+        if ((cur === null || cur === undefined || String(cur).trim() === '') && v) {
+          state.formData[k] = v;
+          filledCount += 1;
+        }
+      }
+
+      state.matchedCidaProfile = res.profile;
+      const focusedKey = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.fieldKey;
+      renderForm();
+      if (focusedKey) {
+        const refocused = els.formFieldsContainer.querySelector(`[data-field-key="${focusedKey}"]`);
+        if (refocused) refocused.focus();
+      }
+      if (filledCount > 0 || forceToast) {
+        showToast(`Auto-filled details for ${fixed.bidderName || clean}.`);
+      }
+    } catch (err) {
+      if (forceToast) showToast(err.message, true);
+    }
+  }
+
+  function buildDuplicateDetailsCard(ex) {
+    const qual = ex.qualification || 'Pending';
+    const qualClass =
+      qual === 'Responsive' ? 'pill-pass' : qual === 'Non-Responsive' ? 'pill-fail' : 'pill-warn';
+    return `
+      <div class="existing-contractor-card">
+        <div class="existing-card-head">
+          <div>
+            <span class="pill pill-warn">Already Entered in This Contract</span>
+            <h3>${escapeHtml(ex.bidderName)}</h3>
+            <p class="muted">You cannot add the same contractor twice under the same Contract Number. View or edit their existing details below.</p>
+          </div>
+          <div class="existing-card-actions">
+            <button type="button" class="btn btn-primary" id="open-existing-cida-btn" data-existing-id="${escapeHtml(ex.id)}">Edit Contractor Details</button>
+            <button type="button" class="btn btn-secondary" id="summary-existing-cida-btn" data-existing-id="${escapeHtml(ex.id)}">View Full Summary</button>
+            <button type="button" class="btn btn-secondary" id="reset-duplicate-cida-btn">Enter Different CIDA No.</button>
+          </div>
+        </div>
+        <div class="existing-details-grid">
+          <div><span class="muted">ICTAD / CIDA Reg No.</span><br><strong>${escapeHtml(ex.cidaRegNo || '—')}</strong></div>
+          <div><span class="muted">Grade</span><br><strong>${escapeHtml(ex.grade || '—')}</strong></div>
+          <div><span class="muted">CIDA Expiry Date</span><br><strong>${escapeHtml(ex.cidaExpiryDate || '—')}</strong></div>
+          <div><span class="muted">Specialty</span><br><strong>${escapeHtml(ex.specialty || '—')}</strong></div>
+          <div><span class="muted">VAT No.</span><br><strong>${escapeHtml(ex.vatNo || '—')}</strong></div>
+          <div><span class="muted">Qualification</span><br><span class="pill ${qualClass}">${escapeHtml(qual)}</span></div>
+          <div><span class="muted">Sub Total 1 (Rs)</span><br><strong>${ex.subTotal1 !== null ? formatNumber(ex.subTotal1) : '—'}</strong></div>
+          <div><span class="muted">Rank</span><br><strong>${ex.rank ? `#${ex.rank}` : '—'}</strong></div>
+          <div class="existing-detail-wide"><span class="muted">Bidder's Address</span><br><strong>${escapeHtml(ex.address || '—')}</strong></div>
+          ${ex.remarks ? `<div class="existing-detail-wide"><span class="muted">Evaluator Remarks</span><br><strong>${escapeHtml(ex.remarks)}</strong></div>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  function updateSaveButtonState() {
+    const dup = state.duplicateInCurrentContract;
+    const blocked = Boolean(dup);
+    [els.saveTopBtn, els.saveBottomBtn].forEach((btn) => {
+      if (!btn) return;
+      btn.disabled = blocked;
+      btn.classList.toggle('hidden', blocked && !state.editingId);
+      btn.textContent = blocked ? 'Save Blocked (Duplicate CIDA)' : 'Save Contractor';
+      btn.title = blocked
+        ? `CIDA Reg No. "${dup.cidaRegNo}" already exists in this contract`
+        : '';
+    });
+  }
+
+  function updateCidaBannerInDom() {
+    const slot = els.formFieldsContainer.querySelector('#cida-autofill-slot');
+    if (slot) {
+      slot.innerHTML = buildCidaBannerHtml();
+    }
+    updateSaveButtonState();
+  }
+
+  function buildCidaBannerHtml() {
+    if (state.editingId) return '';
+    if (state.duplicateInCurrentContract) {
+      const ex = state.duplicateInCurrentContract;
+      return `
+        <div class="cida-banner cida-banner-warn">
+          <div>
+            <strong>Already in this contract:</strong> CIDA Reg No. <strong>${escapeHtml(ex.cidaRegNo)}</strong> (${escapeHtml(ex.bidderName)}) is already entered here.
+          </div>
+          <button type="button" class="btn btn-sm btn-secondary" id="open-existing-cida-btn" data-existing-id="${escapeHtml(ex.id)}">Open Existing Contractor</button>
+        </div>
+      `;
+    }
+    if (state.matchedCidaProfile) {
+      const prof = state.matchedCidaProfile;
+      const src = prof.sourceContractNumber ? ` (from Contract ${escapeHtml(prof.sourceContractNumber)})` : '';
+      return `
+        <div class="cida-banner cida-banner-success">
+          <div>
+            <strong>Existing Contractor Found${src}:</strong> Non-changing company details for <strong>${escapeHtml(prof.fixedFields.bidderName || prof.fixedFields.cidaRegNo)}</strong> were auto-filled. Tender-specific fields remain blank.
+          </div>
+        </div>
+      `;
+    }
+    return '';
+  }
+
+  async function openNewForm() {
     if (!state.activeContractId) return;
     state.editingId = null;
     state.activeSectionIndex = 0;
     state.isDirty = false;
+    state.matchedCidaProfile = null;
+    state.duplicateInCurrentContract = null;
     state.formData = createEmptyFormData();
     state.currentRouteMode = `new:${state.activeContractId}`;
     els.formPageTitle.textContent = 'Add New Contractor';
     renderForm();
     switchView('form');
+    await loadKnownCidaProfiles();
+    if (!els.viewForm.classList.contains('hidden')) {
+      renderCidaDatalist();
+    }
+  }
+
+  function renderCidaDatalist() {
+    const dl = document.getElementById('known-cida-list');
+    if (!dl) return;
+    const existingSet = new Set(
+      state.contractors.map((c) => String(c.cidaRegNo || '').trim().toLowerCase())
+    );
+    dl.innerHTML = state.knownCidaProfiles
+      .filter((p) => !existingSet.has(String(p.cidaRegNo || '').trim().toLowerCase()))
+      .map((p) => `<option value="${escapeHtml(p.cidaRegNo)}">${escapeHtml(p.bidderName)}</option>`)
+      .join('');
   }
 
   function openEditForm(id) {
@@ -471,6 +640,8 @@
     state.editingId = id;
     state.activeSectionIndex = 0;
     state.isDirty = false;
+    state.matchedCidaProfile = null;
+    state.duplicateInCurrentContract = null;
     const copy = createEmptyFormData();
     Object.assign(copy, found);
     copy.comments = Object.assign({}, found.comments || {});
@@ -514,15 +685,24 @@
       <p>${escapeHtml(sec.subtitle)}</p>
     `;
 
+    const dupMode = !state.editingId && Boolean(state.duplicateInCurrentContract);
+    const sidebarEl = els.sectionNav.closest('.section-sidebar');
+    const formLayoutEl = els.sectionNav.closest('.form-layout');
+    if (sidebarEl) sidebarEl.classList.toggle('hidden', dupMode);
+    if (formLayoutEl) formLayoutEl.classList.toggle('single-col', dupMode);
+
     els.prevSectionBtn.disabled = false;
     els.prevSectionBtn.textContent =
-      state.activeSectionIndex === 0 ? '← Back to Contractors List' : '← Previous Section';
+      dupMode || state.activeSectionIndex === 0 ? '← Back to Contractors List' : '← Previous Section';
     const isLastSection = state.activeSectionIndex === SECTIONS.length - 1;
-    els.nextSectionBtn.disabled = isLastSection;
-    els.nextSectionBtn.classList.toggle('hidden', isLastSection);
+    els.nextSectionBtn.disabled = isLastSection || dupMode;
+    els.nextSectionBtn.classList.toggle('hidden', isLastSection || dupMode);
 
     const parts = [];
     for (const field of sec.fields) {
+      if (dupMode && field.key !== 'cidaRegNo') {
+        continue;
+      }
       if (field.groupTitle) {
         parts.push(`<div class="group-divider">${escapeHtml(field.groupTitle)}</div>`);
       }
@@ -584,11 +764,22 @@
         inputHtml = `
           <input type="number" step="any" class="field-control" data-field-key="${escapeHtml(field.key)}" value="${escapeHtml(valAttr)}" placeholder="Enter number${field.unit ? ` (${escapeHtml(field.unit)})` : ''}" />
         `;
+      } else if (field.key === 'cidaRegNo' && !state.editingId) {
+        inputHtml = `
+          <input type="text" class="field-control" data-field-key="cidaRegNo" list="known-cida-list" value="${escapeHtml(rawVal ?? '')}" placeholder="Enter or pick CIDA Reg No. to auto-fill saved company details" required />
+          <datalist id="known-cida-list"></datalist>
+          <button type="button" class="btn btn-secondary" id="cida-lookup-btn">Auto-Fill</button>
+        `;
       } else {
         inputHtml = `
           <input type="text" class="field-control" data-field-key="${escapeHtml(field.key)}" value="${escapeHtml(rawVal ?? '')}" ${field.required ? 'required' : ''} />
         `;
       }
+
+      const cidaSlotHtml =
+        field.key === 'cidaRegNo' && !state.editingId && !dupMode
+          ? `<div id="cida-autofill-slot">${buildCidaBannerHtml()}</div>`
+          : '';
 
       const previewHtml =
         field.type === 'number'
@@ -631,13 +822,22 @@
           <div class="field-input-row">
             ${inputHtml}
           </div>
+          ${cidaSlotHtml}
           ${previewHtml}
           ${extrasHtml}
         </div>
       `);
     }
 
+    if (dupMode) {
+      parts.push(buildDuplicateDetailsCard(state.duplicateInCurrentContract));
+    }
+
     els.formFieldsContainer.innerHTML = parts.join('');
+    if (!state.editingId) {
+      renderCidaDatalist();
+    }
+    updateSaveButtonState();
   }
 
   function refreshLiveCalculations() {
@@ -688,6 +888,23 @@
       renderForm();
       pushRoute('form');
       showToast('Please enter the ICTAD / CIDA Reg No. first.', true);
+      const cidaInput = els.formFieldsContainer.querySelector('[data-field-key="cidaRegNo"]');
+      if (cidaInput) cidaInput.focus();
+      return;
+    }
+
+    const cleanCida = String(state.formData.cidaRegNo).trim().toLowerCase();
+    const dupInContract = state.contractors.find(
+      (c) =>
+        c.id !== state.editingId &&
+        String(c.cidaRegNo || '').trim().toLowerCase() === cleanCida
+    );
+    if (dupInContract) {
+      state.duplicateInCurrentContract = dupInContract;
+      state.activeSectionIndex = 0;
+      renderForm();
+      pushRoute('form');
+      showToast(`ICTAD / CIDA Reg No. "${state.formData.cidaRegNo.trim()}" already exists in this contract.`, true);
       const cidaInput = els.formFieldsContainer.querySelector('[data-field-key="cidaRegNo"]');
       if (cidaInput) cidaInput.focus();
       return;
@@ -987,8 +1204,13 @@
         const idx = Math.max(0, Math.min(SECTIONS.length - 1, (Number(newMatch[1]) || 1) - 1));
         if (state.currentRouteMode !== `new:${contractId}`) {
           state.editingId = null;
+          state.matchedCidaProfile = null;
+          state.duplicateInCurrentContract = null;
           state.formData = createEmptyFormData();
           state.currentRouteMode = `new:${contractId}`;
+          loadKnownCidaProfiles().then(() => {
+            if (!els.viewForm.classList.contains('hidden')) renderCidaDatalist();
+          });
         }
         state.activeSectionIndex = idx;
         els.formPageTitle.textContent = 'Add New Contractor';
@@ -1282,6 +1504,7 @@
     applyRouteFromHash().catch((err) => showToast(err.message, true));
   });
 
+  let cidaLookupTimer = null;
   els.formFieldsContainer.addEventListener('input', (e) => {
     const fieldKey = e.target.dataset.fieldKey;
     const commentKey = e.target.dataset.commentKey;
@@ -1289,6 +1512,58 @@
       state.isDirty = true;
       state.formData[fieldKey] = e.target.value;
       refreshLiveCalculations();
+      if (fieldKey === 'cidaRegNo') {
+        clearTimeout(cidaLookupTimer);
+        const typed = e.target.value.trim();
+        const existingHere = typed
+          ? state.contractors.find(
+              (c) =>
+                c.id !== state.editingId &&
+                String(c.cidaRegNo || '').trim().toLowerCase() === typed.toLowerCase()
+            )
+          : null;
+        const wasDup = Boolean(state.duplicateInCurrentContract);
+        if (existingHere) {
+          state.matchedCidaProfile = null;
+          state.duplicateInCurrentContract = existingHere;
+          if (!state.editingId) {
+            state.activeSectionIndex = 0;
+            renderForm();
+            const cidaEl = els.formFieldsContainer.querySelector('[data-field-key="cidaRegNo"]');
+            if (cidaEl) {
+              cidaEl.focus();
+              const len = cidaEl.value.length;
+              cidaEl.setSelectionRange(len, len);
+            }
+          } else {
+            updateCidaBannerInDom();
+          }
+          return;
+        }
+        state.duplicateInCurrentContract = null;
+        if (wasDup && !state.editingId) {
+          renderForm();
+          const cidaEl = els.formFieldsContainer.querySelector('[data-field-key="cidaRegNo"]');
+          if (cidaEl) {
+            cidaEl.focus();
+            const len = cidaEl.value.length;
+            cidaEl.setSelectionRange(len, len);
+          }
+        }
+        if (!state.editingId) {
+          const isKnownMatch = state.knownCidaProfiles.some(
+            (p) => String(p.cidaRegNo || '').trim().toLowerCase() === typed.toLowerCase()
+          );
+          if (isKnownMatch) {
+            cidaLookupTimer = setTimeout(() => lookupAndAutofillCida(typed, false), 150);
+          } else {
+            state.matchedCidaProfile = null;
+            updateCidaBannerInDom();
+          }
+        } else {
+          updateSaveButtonState();
+        }
+      }
     } else if (commentKey) {
       state.isDirty = true;
       state.formData.comments = state.formData.comments || {};
@@ -1303,6 +1578,9 @@
       state.isDirty = true;
       state.formData[fieldKey] = e.target.value;
       refreshLiveCalculations();
+      if (fieldKey === 'cidaRegNo' && !state.editingId) {
+        lookupAndAutofillCida(e.target.value, false);
+      }
     } else if (flagKey) {
       state.isDirty = true;
       state.formData.flags = state.formData.flags || {};
@@ -1313,6 +1591,24 @@
         if (e.target.value === 'highlight') card.classList.add('flag-highlight');
         if (e.target.value === 'issue') card.classList.add('flag-issue');
       }
+    }
+  });
+
+  els.formFieldsContainer.addEventListener('click', (e) => {
+    if (e.target && e.target.id === 'cida-lookup-btn') {
+      lookupAndAutofillCida(state.formData.cidaRegNo, true);
+    } else if (e.target && e.target.id === 'open-existing-cida-btn') {
+      const existingId = e.target.dataset.existingId;
+      if (existingId) openEditForm(existingId);
+    } else if (e.target && e.target.id === 'summary-existing-cida-btn') {
+      const existingId = e.target.dataset.existingId;
+      if (existingId) openSummary(existingId);
+    } else if (e.target && e.target.id === 'reset-duplicate-cida-btn') {
+      state.duplicateInCurrentContract = null;
+      state.formData.cidaRegNo = '';
+      renderForm();
+      const cidaEl = els.formFieldsContainer.querySelector('[data-field-key="cidaRegNo"]');
+      if (cidaEl) cidaEl.focus();
     }
   });
 

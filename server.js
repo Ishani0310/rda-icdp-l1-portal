@@ -60,6 +60,27 @@ app.get('/api/schema', requireAuth, (req, res) => {
   });
 });
 
+// CIDA Profile Lookup (Auto-fill non-changing company details across contracts)
+app.get('/api/contractors/cida-profiles', requireAuth, async (req, res) => {
+  try {
+    const profiles = await storage.listKnownCidaProfiles();
+    res.json({ profiles });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/contractors/lookup-cida', requireAuth, async (req, res) => {
+  try {
+    const cida = String((req.query && req.query.cida) || '').trim();
+    if (!cida) return res.json({ found: false, profile: null });
+    const profile = await storage.lookupContractorByCida(cida);
+    res.json({ found: Boolean(profile), profile });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Contracts API
 app.get('/api/contracts', requireAuth, async (req, res) => {
   try {

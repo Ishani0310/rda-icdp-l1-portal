@@ -6,6 +6,7 @@ const files = [
   'lib/storage.js',
   'models/ContractConfig.js',
   'models/Contractor.js',
+  'models/ContractorProfile.js',
   'public/l1-schema.js',
   'public/app.js'
 ];

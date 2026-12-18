@@ -231,6 +231,13 @@ test('Full Contract & Contractor CRUD, validation, comments/flags, cascading del
       body: JSON.stringify({
         cidaRegNo: 'C-101',
         bidderName: 'Contractor Alpha',
+        address: 'Colombo 05',
+        cidaExpiryDate: '27.05.2027',
+        grade: 'CS-2',
+        specialty: 'Highways',
+        vatNo: '114007650-7000',
+        eligibilityCountry: 'Sri Lanka',
+        avgAnnualTurnover: 2500,
         arithmeticalBidPrice: 600000000,
         qualification: 'Responsive',
         comments: { cidaRegNo: 'Verified original' },
@@ -241,6 +248,22 @@ test('Full Contract & Contractor CRUD, validation, comments/flags, cascading del
     assert.equal(b1.contractor.cidaRegNo, 'C-101');
     assert.equal(b1.contractor.comments.cidaRegNo, 'Verified original');
     assert.equal(b1.contractor.flags.cidaRegNo, 'highlight');
+
+    // CIDA lookup for auto-fill across contracts (case-insensitive, fixed fields only)
+    const lookupHit = await fetch(`${base}/api/contractors/lookup-cida?cida=c-101`).then((r) => r.json());
+    assert.equal(lookupHit.found, true);
+    assert.equal(lookupHit.profile.sourceContractNumber, 'LOT-01');
+    assert.equal(lookupHit.profile.fixedFields.bidderName, 'Contractor Alpha');
+    assert.equal(lookupHit.profile.fixedFields.address, 'Colombo 05');
+    assert.equal(lookupHit.profile.fixedFields.grade, 'CS-2');
+    assert.equal(lookupHit.profile.fixedFields.avgAnnualTurnover, undefined);
+    assert.equal(lookupHit.profile.carryOverFields, undefined);
+
+    const lookupMiss = await fetch(`${base}/api/contractors/lookup-cida?cida=NO-SUCH-CIDA`).then((r) => r.json());
+    assert.equal(lookupMiss.found, false);
+
+    const cidaProfiles = await fetch(`${base}/api/contractors/cida-profiles`).then((r) => r.json());
+    assert.equal(cidaProfiles.profiles.some((p) => p.cidaRegNo === 'C-101'), true);
 
     const dupCida = await fetch(`${base}/api/contracts/${c1Id}/contractors`, {
       method: 'POST',
@@ -321,11 +344,16 @@ test('Full Contract & Contractor CRUD, validation, comments/flags, cascading del
     const afterDelB1 = await fetch(`${base}/api/contracts/${c1Id}/contractors/${b1.contractor.id}`);
     assert.equal(afterDelB1.status, 404);
 
-    // Delete contract cascades contractors
+    // Delete contract cascades contractors, while ContractorProfile keeps fixed details for future tenders
     const delC1 = await fetch(`${base}/api/contracts/${c1Id}`, { method: 'DELETE' });
     assert.equal(delC1.status, 200);
     const afterDelC1 = await fetch(`${base}/api/contracts/${c1Id}/contractors`);
     assert.equal(afterDelC1.status, 404);
+
+    const profileStillExists = await fetch(`${base}/api/contractors/lookup-cida?cida=C-101`).then((r) => r.json());
+    assert.equal(profileStillExists.found, true);
+    assert.equal(profileStillExists.profile.fixedFields.bidderName, 'Contractor Alpha in Lot 2');
+    assert.equal(profileStillExists.profile.fixedFields.address, 'Colombo 05');
 
     // Static UI assets
     for (const asset of ['/', '/app.js', '/l1-schema.js', '/styles.css']) {
