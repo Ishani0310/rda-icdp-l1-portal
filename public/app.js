@@ -211,6 +211,13 @@
     chatPermControls: document.getElementById('chat-perm-controls'),
     chatCallBtn: document.getElementById('chat-call-btn'),
     chatClearBtn: document.getElementById('chat-clear-btn'),
+    chatMobileBackBtn: document.getElementById('chat-mobile-back-btn'),
+    mobileBottomNav: document.getElementById('mobile-bottom-nav'),
+    mobNavDashboard: document.getElementById('mob-nav-dashboard'),
+    mobNavContracts: document.getElementById('mob-nav-contracts'),
+    mobNavMessages: document.getElementById('mob-nav-messages'),
+    mobNavProfile: document.getElementById('mob-nav-profile'),
+    mobMsgBadge: document.getElementById('mob-msg-badge'),
     chatToggleMsgAdmin: document.getElementById('chat-toggle-msg-admin'),
     chatToggleMsgStaff: document.getElementById('chat-toggle-msg-staff'),
     chatOpenAllPermsBtn: document.getElementById('chat-open-all-perms-btn'),
@@ -748,7 +755,7 @@
     const canCreate = hasPermission('canCreate');
     const canEdit = hasPermission('canEdit');
 
-    [els.navContractsBtn, els.dashAllContractsBtn].forEach((el) => {
+    [els.navContractsBtn, els.dashAllContractsBtn, els.mobNavContracts].forEach((el) => {
       if (el) el.classList.toggle('hidden', !canRead);
     });
     [els.navAddContractBtn, els.dashNewContractBtn, els.contractsNewBtn].forEach((el) => {
@@ -871,6 +878,16 @@
     els.navUsersBtn.classList.toggle('active', viewName === 'users');
     els.sideUserInfo.classList.toggle('active', viewName === 'profile');
 
+    if (els.mobNavDashboard) els.mobNavDashboard.classList.toggle('active', viewName === 'dashboard');
+    if (els.mobNavContracts) {
+      els.mobNavContracts.classList.toggle(
+        'active',
+        viewName === 'contracts' || viewName === 'list' || viewName === 'form' || viewName === 'summary' || viewName === 'settings'
+      );
+    }
+    if (els.mobNavMessages) els.mobNavMessages.classList.toggle('active', viewName === 'messages');
+    if (els.mobNavProfile) els.mobNavProfile.classList.toggle('active', viewName === 'profile');
+
     if (state.contracts.length > 0) {
       els.sideQuickContractsGroup.classList.remove('hidden');
       els.sideContractsList.innerHTML = state.contracts
@@ -890,9 +907,18 @@
     }
   }
 
+  function setMobileChatOpen(isOpen) {
+    const open = Boolean(isOpen);
+    if (els.messagesShell) els.messagesShell.classList.toggle('mobile-chat-open', open);
+    if (els.appShell) els.appShell.classList.toggle('messages-chat-open', open);
+  }
+
   function switchView(viewName, options = {}) {
     els.appShell.classList.toggle('dashboard-active', viewName === 'dashboard');
     els.appShell.classList.toggle('messages-active', viewName === 'messages');
+    if (viewName !== 'messages') {
+      setMobileChatOpen(false);
+    }
     els.viewDashboard.classList.toggle('hidden', viewName !== 'dashboard');
     els.viewContracts.classList.toggle('hidden', viewName !== 'contracts');
     els.viewList.classList.toggle('hidden', viewName !== 'list');
@@ -1697,11 +1723,11 @@
 
           return `
             <tr>
-              <td>Row ${f.row}</td>
-              <td>${escapeHtml(f.label)}</td>
-              <td>${escapeHtml(reqDisplay || '—')}</td>
-              <td><strong>${escapeHtml(display)}</strong>${flagBadge}${comment}</td>
-              <td>${badge}</td>
+              <td data-label="L1 Row">Row ${f.row}</td>
+              <td data-label="Criterion">${escapeHtml(f.label)}</td>
+              <td data-label="Requirement">${escapeHtml(reqDisplay || '—')}</td>
+              <td data-label="Entered Value"><strong>${escapeHtml(display)}</strong>${flagBadge}${comment}</td>
+              <td data-label="Status">${badge || '—'}</td>
             </tr>
           `;
         })
@@ -2785,7 +2811,7 @@
   function updateMessageBadges() {
     const unread = Number(state.unreadMessages || 0);
     const label = unread > 99 ? '99+' : String(unread);
-    [els.sideMsgBadge, els.dashMsgBadge].forEach((badge) => {
+    [els.sideMsgBadge, els.dashMsgBadge, els.mobMsgBadge].forEach((badge) => {
       if (!badge) return;
       badge.textContent = label;
       badge.classList.toggle('hidden', unread === 0);
@@ -3081,6 +3107,7 @@
       els.messagesTabCalls.setAttribute('aria-selected', next === 'calls' ? 'true' : 'false');
     }
     if (next === 'calls') {
+      setMobileChatOpen(false);
       loadCallHistory(false);
     }
   }
@@ -3140,7 +3167,7 @@
             : 'Staff Member';
         return `
           <tr>
-            <td>
+            <td data-label="Contact">
               <div class="call-history-person">
                 <span class="call-dir-icon ${escapeHtml(meta.dirClass)}" title="${escapeHtml(meta.titleText)}">${meta.icon}</span>
                 <div>
@@ -3149,11 +3176,11 @@
                 </div>
               </div>
             </td>
-            <td><span class="pill ${escapeHtml(meta.statusPillClass)}">${escapeHtml(meta.statusLabel)}</span></td>
-            <td>${escapeHtml(formatCallDateTime(c.startedAt))}</td>
-            <td>${escapeHtml(formatCallDateTime(c.endedAt))}</td>
-            <td class="call-duration-cell ${meta.wasAnswered ? '' : 'muted'}">${escapeHtml(meta.durationText)}</td>
-            <td>
+            <td data-label="Status"><span class="pill ${escapeHtml(meta.statusPillClass)}">${escapeHtml(meta.statusLabel)}</span></td>
+            <td data-label="Started">${escapeHtml(formatCallDateTime(c.startedAt))}</td>
+            <td data-label="Ended">${escapeHtml(formatCallDateTime(c.endedAt))}</td>
+            <td data-label="Duration" class="call-duration-cell ${meta.wasAnswered ? '' : 'muted'}">${escapeHtml(meta.durationText)}</td>
+            <td data-label="Actions">
               <div class="call-history-actions">
                 <button type="button" class="btn btn-sm btn-secondary" data-call-open-chat="${escapeHtml(meta.partnerId)}">💬 Chat</button>
                 ${canCallBack ? `<button type="button" class="btn btn-sm chat-call-btn" data-call-back-id="${escapeHtml(meta.partnerId)}">📞 Call</button>` : ''}
@@ -3358,12 +3385,16 @@
 
     if (targetPartnerId && state.messageThreads.some((t) => (t.partnerId || t.staffId) === targetPartnerId)) {
       state.activeMessageStaffId = targetPartnerId;
+      if (targetSubView === 'chats') setMobileChatOpen(true);
     } else if (
       !state.activeMessageStaffId ||
       !state.messageThreads.some((t) => (t.partnerId || t.staffId) === state.activeMessageStaffId)
     ) {
       const first = state.messageThreads[0];
       state.activeMessageStaffId = first ? first.partnerId || first.staffId : null;
+      if (!options.skipHistory) setMobileChatOpen(false);
+    } else if (!options.skipHistory) {
+      setMobileChatOpen(false);
     }
 
     renderMessageThreads();
@@ -4279,6 +4310,7 @@
         if (pid) {
           switchMessagesSubView('chats');
           state.activeMessageStaffId = pid;
+          setMobileChatOpen(true);
           renderMessageThreads();
           await loadActiveThreadMessages();
         }
@@ -4295,12 +4327,44 @@
       }
     });
   }
+  if (els.chatMobileBackBtn) {
+    els.chatMobileBackBtn.addEventListener('click', () => {
+      cancelVoiceRecording();
+      setMobileChatOpen(false);
+    });
+  }
+  if (els.mobNavDashboard) {
+    els.mobNavDashboard.addEventListener('click', async () => {
+      if (!confirmDiscardIfDirty()) return;
+      await openDashboard();
+    });
+  }
+  if (els.mobNavContracts) {
+    els.mobNavContracts.addEventListener('click', async () => {
+      if (!confirmDiscardIfDirty()) return;
+      await loadContracts();
+      switchView('contracts');
+    });
+  }
+  if (els.mobNavMessages) {
+    els.mobNavMessages.addEventListener('click', async () => {
+      if (!confirmDiscardIfDirty()) return;
+      await openMessagesView();
+    });
+  }
+  if (els.mobNavProfile) {
+    els.mobNavProfile.addEventListener('click', () => {
+      if (!confirmDiscardIfDirty()) return;
+      openProfileView();
+    });
+  }
   els.messagesSearch.addEventListener('input', renderMessageThreads);
   els.messagesThreadsList.addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-thread-staff-id]');
     if (!btn) return;
     cancelVoiceRecording();
     state.activeMessageStaffId = btn.dataset.threadStaffId;
+    setMobileChatOpen(true);
     renderMessageThreads();
     await loadActiveThreadMessages();
   });

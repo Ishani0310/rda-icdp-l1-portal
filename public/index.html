@@ -13,7 +13,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=36" />
+  <link rel="stylesheet" href="/styles.css?v=37" />
 </head>
 
 <body>
@@ -928,6 +928,7 @@
             <div class="messages-chat-pane">
               <div class="chat-header">
                 <div class="chat-header-partner">
+                  <button id="chat-mobile-back-btn" type="button" class="btn btn-sm btn-secondary chat-mobile-back-btn" title="Back to conversations" aria-label="Back to conversations">←</button>
                   <div class="chat-partner-avatar-wrap">
                     <div id="chat-partner-avatar" class="chat-partner-avatar">AD</div>
                     <span class="chat-online-dot" title="Active"></span>
@@ -1170,10 +1171,30 @@
         </div>
       </div>
     </div>
+    <!-- Mobile Bottom App Navigation Bar (phones <= 720px) -->
+    <nav id="mobile-bottom-nav" class="mobile-bottom-nav no-print" aria-label="Mobile quick navigation">
+      <button id="mob-nav-dashboard" type="button" class="mob-nav-btn active" data-mob-nav="dashboard">
+        <span class="mob-nav-icon">🏠</span>
+        <span class="mob-nav-label">Home</span>
+      </button>
+      <button id="mob-nav-contracts" type="button" class="mob-nav-btn" data-mob-nav="contracts">
+        <span class="mob-nav-icon">📁</span>
+        <span class="mob-nav-label">Contracts</span>
+      </button>
+      <button id="mob-nav-messages" type="button" class="mob-nav-btn" data-mob-nav="messages">
+        <span class="mob-nav-icon">💬</span>
+        <span class="mob-nav-label">Chat</span>
+        <span id="mob-msg-badge" class="mob-nav-badge hidden">0</span>
+      </button>
+      <button id="mob-nav-profile" type="button" class="mob-nav-btn" data-mob-nav="profile">
+        <span class="mob-nav-icon">👤</span>
+        <span class="mob-nav-label">Profile</span>
+      </button>
+    </nav>
   </div>
 
   <script src="/l1-schema.js?v=6"></script>
-  <script src="/app.js?v=37"></script>
+  <script src="/app.js?v=38"></script>
 </body>
 
 </html>
