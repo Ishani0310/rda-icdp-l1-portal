@@ -14,7 +14,7 @@ const APP_PASSWORD = (process.env.APP_PASSWORD || '').trim();
 const activeSessions = new Map();
 const resetRateLimits = new Map();
 
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '4mb' }));
 app.use('/api', (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
   next();
@@ -762,7 +762,9 @@ app.post('/api/messages/thread/:partnerId', requireAuth, async (req, res, next) 
     const message = await storage.createMessage({
       partnerId: req.params.partnerId,
       senderUser: req.user,
-      text: req.body && req.body.text
+      text: req.body && req.body.text,
+      audioData: req.body && req.body.audioData,
+      audioDuration: req.body && req.body.audioDuration
     });
     res.status(201).json({ ok: true, message });
   } catch (err) {

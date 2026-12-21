@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=28" />
+  <link rel="stylesheet" href="/styles.css?v=29" />
 </head>
 
 <body>
@@ -914,8 +914,21 @@
                 🔒 Replying to Admin is currently disabled for your account. You can read Admin's messages above.
               </div>
 
+              <div id="chat-rec-bar" class="chat-rec-bar hidden">
+                <div class="chat-rec-status">
+                  <span class="chat-rec-dot" aria-hidden="true"></span>
+                  <span>Recording voice… <strong id="chat-rec-timer">0:00</strong></span>
+                  <span class="chat-rec-limit">(max 1:00)</span>
+                </div>
+                <div class="chat-rec-actions">
+                  <button id="chat-rec-cancel-btn" type="button" class="btn btn-sm btn-secondary">✕ Cancel</button>
+                  <button id="chat-rec-send-btn" type="button" class="btn btn-sm btn-primary">Send Voice ➤</button>
+                </div>
+              </div>
+
               <form id="chat-form" class="chat-composer">
-                <input id="chat-input" type="text" maxlength="2000" required placeholder="Type a message..." autocomplete="off" />
+                <button id="chat-mic-btn" type="button" class="btn chat-mic-btn" title="Record voice message" aria-label="Record voice message">🎤</button>
+                <input id="chat-input" type="text" maxlength="2000" placeholder="Type a message..." autocomplete="off" />
                 <button id="chat-send-btn" type="submit" class="btn btn-primary chat-send-btn">Send ➤</button>
               </form>
             </div>
@@ -1061,7 +1074,7 @@
   </div>
 
   <script src="/l1-schema.js?v=4"></script>
-  <script src="/app.js?v=27"></script>
+  <script src="/app.js?v=29"></script>
 </body>
 
 </html>

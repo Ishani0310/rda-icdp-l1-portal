@@ -785,6 +785,38 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
     }).then((r) => r.json());
     assert.equal(afterStaffDelete.messages.some((m) => m.id === tempStaffMsg.message.id), false);
 
+    // 5c-3. Voice messages: valid data:audio payload saves & reads cleanly; invalid audio payload is rejected
+    const badAudioRes = await fetch(`${base}/api/messages/thread/${staffId}`, {
+      method: 'POST',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audioData: 'https://evil.example/payload.mp3', audioDuration: 5 })
+    });
+    assert.equal(badAudioRes.status, 400);
+
+    const sampleAudio = 'data:audio/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZw==';
+    const voiceSendRes = await fetch(`${base}/api/messages/thread/${staffId}`, {
+      method: 'POST',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audioData: sampleAudio, audioDuration: 4 })
+    });
+    assert.equal(voiceSendRes.status, 201);
+    const voiceSendJson = await voiceSendRes.json();
+    assert.equal(voiceSendJson.message.audioData, sampleAudio);
+    assert.equal(voiceSendJson.message.audioDuration, 4);
+
+    const adminThreadsVoice = await fetch(`${base}/api/messages/threads`, { headers: adminHeaders }).then((r) => r.json());
+    assert.equal(
+      adminThreadsVoice.threads.some((t) => t.lastMessage.includes('Voice message (0:04)')),
+      true
+    );
+
+    const voiceDelRes = await fetch(`${base}/api/messages/${voiceSendJson.message.id}`, {
+      method: 'DELETE',
+      headers: staffHeaders
+    });
+    assert.equal(voiceDelRes.status, 200);
+    assert.equal(afterStaffDelete.messages.some((m) => m.id === tempStaffMsg.message.id), false);
+
     // 5d. Admin controls who Staff can message (block peer staff chat while allowing Admin, then block Admin chat)
     await fetch(`${base}/api/admin/users/${staffId}/permissions`, {
       method: 'PUT',

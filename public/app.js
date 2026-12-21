@@ -189,7 +189,12 @@
     chatEmpty: document.getElementById('chat-empty'),
     chatQuickChips: document.getElementById('chat-quick-chips'),
     chatReadonlyNotice: document.getElementById('chat-readonly-notice'),
+    chatRecBar: document.getElementById('chat-rec-bar'),
+    chatRecTimer: document.getElementById('chat-rec-timer'),
+    chatRecCancelBtn: document.getElementById('chat-rec-cancel-btn'),
+    chatRecSendBtn: document.getElementById('chat-rec-send-btn'),
     chatForm: document.getElementById('chat-form'),
+    chatMicBtn: document.getElementById('chat-mic-btn'),
     chatInput: document.getElementById('chat-input'),
     chatSendBtn: document.getElementById('chat-send-btn'),
 
@@ -2429,9 +2434,27 @@
       const delBtnHtml = canDelete
         ? `<button type="button" class="chat-msg-del-btn" data-delete-msg-id="${escapeHtml(m.id)}" title="Delete message" aria-label="Delete message">🗑</button>`
         : '';
+      const validAudioSrc =
+        m.audioData && /^data:audio\/[a-z0-9.+-]+(?:;[^,]*)?;base64,[A-Za-z0-9+/=]+$/i.test(String(m.audioData))
+          ? String(m.audioData)
+          : '';
+      let bubbleBodyHtml = '';
+      if (validAudioSrc) {
+        const durSec = Number(m.audioDuration || 0);
+        const durLabel = durSec > 0 ? `${Math.floor(durSec / 60)}:${String(Math.round(durSec % 60)).padStart(2, '0')}` : '';
+        bubbleBodyHtml = `
+          <div class="chat-voice-wrap">
+            <div class="chat-voice-top">🎤 Voice message${durLabel ? ` · ${escapeHtml(durLabel)}` : ''}</div>
+            <audio class="chat-audio-player" controls preload="metadata" src="${escapeHtml(validAudioSrc)}"></audio>
+            ${m.text ? `<div class="chat-voice-caption">${escapeHtml(m.text)}</div>` : ''}
+          </div>
+        `;
+      } else {
+        bubbleBodyHtml = escapeHtml(m.text);
+      }
       htmlParts.push(`
         <div class="chat-msg-row ${mine ? 'mine' : 'theirs'}">
-          <div class="chat-msg-bubble">${escapeHtml(m.text)}</div>
+          <div class="chat-msg-bubble">${bubbleBodyHtml}</div>
           <div class="chat-msg-meta">${escapeHtml(who)}${timeStr ? ` · ${escapeHtml(timeStr)}` : ''} ${receiptHtml} ${delBtnHtml}</div>
         </div>
       `);
@@ -2449,9 +2472,14 @@
     }
     try {
       const res = await api(`/api/messages/thread/${encodeURIComponent(state.activeMessageStaffId)}`);
-      state.activeMessages = res.messages || [];
+      const nextMsgs = res.messages || [];
+      const prevSig = (state.activeMessages || []).map((m) => `${m.id}:${Boolean(m.readByRecipient)}`).join('|');
+      const nextSig = nextMsgs.map((m) => `${m.id}:${Boolean(m.readByRecipient)}`).join('|');
+      state.activeMessages = nextMsgs;
       renderChatThreadHeader();
-      renderChatMessages();
+      if (!silent || prevSig !== nextSig) {
+        renderChatMessages();
+      }
       await loadMessageSummary(true);
       loadNotifications(true);
     } catch (err) {
@@ -3037,6 +3065,7 @@
   });
 
   async function performSignOut() {
+    if (typeof cancelVoiceRecording === 'function') cancelVoiceRecording();
     if (state.token) {
       fetch('/api/auth/logout', {
         method: 'POST',
@@ -3224,6 +3253,7 @@
     await openMessagesView();
   });
   els.messagesBackBtn.addEventListener('click', async () => {
+    cancelVoiceRecording();
     await openDashboard();
   });
   els.messagesRefreshBtn.addEventListener('click', async () => {
@@ -3260,6 +3290,7 @@
   els.messagesThreadsList.addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-thread-staff-id]');
     if (!btn) return;
+    cancelVoiceRecording();
     state.activeMessageStaffId = btn.dataset.threadStaffId;
     renderMessageThreads();
     await loadActiveThreadMessages();
@@ -3330,6 +3361,159 @@
       showToast(err.message, true);
     }
   });
+
+  let voiceRec = {
+    recorder: null,
+    stream: null,
+    chunks: [],
+    timer: null,
+    startedAt: 0,
+    action: 'cancel',
+    targetStaffId: null
+  };
+
+  function formatRecTime(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function stopVoiceStream() {
+    if (voiceRec.timer) {
+      clearInterval(voiceRec.timer);
+      voiceRec.timer = null;
+    }
+    if (voiceRec.stream) {
+      voiceRec.stream.getTracks().forEach((t) => t.stop());
+      voiceRec.stream = null;
+    }
+    voiceRec.recorder = null;
+    voiceRec.chunks = [];
+    if (els.chatRecBar) els.chatRecBar.classList.add('hidden');
+    const thread = (state.messageThreads || []).find((t) => (t.partnerId || t.staffId) === state.activeMessageStaffId);
+    if (els.chatForm && thread && thread.canSend !== false) {
+      els.chatForm.classList.remove('hidden');
+    }
+  }
+
+  function cancelVoiceRecording() {
+    voiceRec.action = 'cancel';
+    if (voiceRec.recorder && voiceRec.recorder.state !== 'inactive') {
+      try {
+        voiceRec.recorder.stop();
+      } catch {
+        stopVoiceStream();
+      }
+    } else {
+      stopVoiceStream();
+    }
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('Could not read recorded audio.'));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function startVoiceRecording() {
+    const staffId = state.activeMessageStaffId || (state.user && state.user.role !== 'admin' ? state.user.id : null);
+    if (!staffId) {
+      showToast('Select a conversation first.', true);
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      showToast('Voice recording is not supported in this browser or connection.', true);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+      const mimeType = candidates.find((m) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m)) || '';
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32000 })
+        : new MediaRecorder(stream);
+
+      voiceRec.stream = stream;
+      voiceRec.recorder = recorder;
+      voiceRec.chunks = [];
+      voiceRec.startedAt = Date.now();
+      voiceRec.action = 'cancel';
+      voiceRec.targetStaffId = staffId;
+
+      recorder.addEventListener('dataavailable', (e) => {
+        if (e.data && e.data.size > 0) {
+          voiceRec.chunks.push(e.data);
+        }
+      });
+
+      recorder.addEventListener('stop', async () => {
+        const shouldSend = voiceRec.action === 'send';
+        const targetId = voiceRec.targetStaffId;
+        const durationSec = Math.max(1, Math.round((Date.now() - voiceRec.startedAt) / 1000));
+        const blobType = (recorder.mimeType || 'audio/webm').split(';')[0];
+        const blob = new Blob(voiceRec.chunks, { type: blobType });
+        stopVoiceStream();
+
+        if (!shouldSend || !targetId || blob.size === 0) return;
+        try {
+          els.chatSendBtn.disabled = true;
+          const audioData = await blobToDataUrl(blob);
+          const optionalText = els.chatInput.value.trim();
+          await api(`/api/messages/thread/${encodeURIComponent(targetId)}`, {
+            method: 'POST',
+            body: JSON.stringify({
+              text: optionalText,
+              audioData,
+              audioDuration: durationSec
+            })
+          });
+          els.chatInput.value = '';
+          await loadActiveThreadMessages();
+        } catch (err) {
+          showToast(err.message || 'Could not send voice message.', true);
+        } finally {
+          els.chatSendBtn.disabled = false;
+        }
+      });
+
+      recorder.start();
+      if (els.chatForm) els.chatForm.classList.add('hidden');
+      if (els.chatRecBar) els.chatRecBar.classList.remove('hidden');
+      if (els.chatRecTimer) els.chatRecTimer.textContent = '0:00';
+
+      voiceRec.timer = setInterval(() => {
+        const elapsed = Math.floor((Date.now() - voiceRec.startedAt) / 1000);
+        if (els.chatRecTimer) els.chatRecTimer.textContent = formatRecTime(elapsed);
+        if (elapsed >= 60) {
+          voiceRec.action = 'send';
+          if (voiceRec.recorder && voiceRec.recorder.state !== 'inactive') {
+            voiceRec.recorder.stop();
+          }
+          showToast('Maximum 1-minute voice note reached — sending.');
+        }
+      }, 400);
+    } catch (err) {
+      stopVoiceStream();
+      showToast('Microphone access was denied or unavailable.', true);
+    }
+  }
+
+  if (els.chatMicBtn) {
+    els.chatMicBtn.addEventListener('click', startVoiceRecording);
+  }
+  if (els.chatRecCancelBtn) {
+    els.chatRecCancelBtn.addEventListener('click', cancelVoiceRecording);
+  }
+  if (els.chatRecSendBtn) {
+    els.chatRecSendBtn.addEventListener('click', () => {
+      voiceRec.action = 'send';
+      if (voiceRec.recorder && voiceRec.recorder.state !== 'inactive') {
+        voiceRec.recorder.stop();
+      }
+    });
+  }
 
   els.chatForm.addEventListener('submit', async (e) => {
     e.preventDefault();

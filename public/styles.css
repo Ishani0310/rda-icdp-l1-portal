@@ -2910,6 +2910,86 @@ textarea.field-control {
   background: #fee2e2;
   opacity: 1;
 }
+.chat-voice-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.chat-voice-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  opacity: 0.92;
+}
+.chat-audio-player {
+  width: 240px;
+  max-width: 100%;
+  height: 36px;
+  border-radius: 999px;
+}
+.chat-voice-caption {
+  margin-top: 2px;
+  font-size: 0.88rem;
+}
+.chat-mic-btn {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: var(--surface-soft);
+  font-size: 1.08rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+.chat-mic-btn:hover {
+  background: #eaf1fb;
+  border-color: var(--primary);
+  transform: scale(1.04);
+}
+.chat-rec-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 11px 16px;
+  background: #fef2f2;
+  border-top: 1px solid #fecaca;
+}
+.chat-rec-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+  color: #991b1b;
+}
+.chat-rec-limit {
+  font-size: 0.76rem;
+  color: #b91c1c;
+  opacity: 0.8;
+}
+.chat-rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #dc2626;
+  animation: chatRecPulse 1s infinite ease-in-out;
+}
+@keyframes chatRecPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.35); opacity: 0.45; }
+}
+.chat-rec-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .chat-quick-chips {
   display: flex;
   flex-wrap: wrap;

@@ -8,7 +8,9 @@ const messageSchema = new mongoose.Schema(
     recipientId: { type: String, default: '', index: true },
     senderName: { type: String, default: '' },
     senderRole: { type: String, enum: ['admin', 'staff'], required: true },
-    text: { type: String, required: true, trim: true },
+    text: { type: String, default: '', trim: true },
+    audioData: { type: String, default: '' },
+    audioDuration: { type: Number, default: 0 },
     readByRecipient: { type: Boolean, default: false },
     readByAdmin: { type: Boolean, default: false },
     readByStaff: { type: Boolean, default: false }
