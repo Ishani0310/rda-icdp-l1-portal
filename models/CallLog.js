@@ -21,7 +21,8 @@ const callLogSchema = new mongoose.Schema(
     startedAt: { type: Date, required: true, index: true },
     answeredAt: { type: Date, default: null },
     endedAt: { type: Date, required: true },
-    durationSeconds: { type: Number, default: 0 }
+    durationSeconds: { type: Number, default: 0 },
+    hiddenFor: { type: [String], default: [] }
   },
   { timestamps: true }
 );

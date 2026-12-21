@@ -1326,6 +1326,61 @@ test('Password change, recovery keys, and Admin-approved password reset security
     }).then((r) => r.json());
     assert.equal(staffHistory.ok, true);
     assert.equal(staffHistory.calls.length, 2);
+
+    // 8. Clear Chat & Clear Call History (per-user without deleting partner's copy)
+    const sentMsg = await fetch(`${base}/api/messages/thread/${staffId}`, {
+      method: 'POST',
+      headers: pushAuthHeaders,
+      body: JSON.stringify({ text: 'Hello before clear' })
+    }).then((r) => r.json());
+    assert.equal(sentMsg.ok, true);
+
+    const clearChatRes = await fetch(`${base}/api/messages/thread/${staffId}`, {
+      method: 'DELETE',
+      headers: pushAuthHeaders
+    }).then((r) => r.json());
+    assert.equal(clearChatRes.ok, true);
+    assert.ok(clearChatRes.clearedCount >= 1);
+
+    const adminMsgsAfterClear = await fetch(`${base}/api/messages/thread/${staffId}`, {
+      headers: pushAuthHeaders
+    }).then((r) => r.json());
+    assert.equal(adminMsgsAfterClear.messages.length, 0);
+
+    const staffMsgsStillPresent = await fetch(`${base}/api/messages/thread/${setupRes.user.id}`, {
+      headers: staffCallHeaders
+    }).then((r) => r.json());
+    assert.equal(staffMsgsStillPresent.messages.length, 1);
+
+    // Delete single call record for Admin, then clear remaining Call History
+    const delSingleCall = await fetch(`${base}/api/calls/history/${call1Id}`, {
+      method: 'DELETE',
+      headers: pushAuthHeaders
+    }).then((r) => r.json());
+    assert.equal(delSingleCall.ok, true);
+
+    const adminHistAfterSingle = await fetch(`${base}/api/calls/history`, {
+      headers: pushAuthHeaders
+    }).then((r) => r.json());
+    assert.equal(adminHistAfterSingle.calls.length, 1);
+    assert.equal(adminHistAfterSingle.calls[0].callId, call2Id);
+
+    const clearAllCalls = await fetch(`${base}/api/calls/history`, {
+      method: 'DELETE',
+      headers: pushAuthHeaders
+    }).then((r) => r.json());
+    assert.equal(clearAllCalls.ok, true);
+
+    const adminHistAfterAll = await fetch(`${base}/api/calls/history`, {
+      headers: pushAuthHeaders
+    }).then((r) => r.json());
+    assert.equal(adminHistAfterAll.calls.length, 0);
+
+    // Staff still keeps their own call history until Staff clears it
+    const staffHistStill2 = await fetch(`${base}/api/calls/history`, {
+      headers: staffCallHeaders
+    }).then((r) => r.json());
+    assert.equal(staffHistStill2.calls.length, 2);
   } finally {
     proc.kill();
     fs.rmSync(tmpDir, { recursive: true, force: true });

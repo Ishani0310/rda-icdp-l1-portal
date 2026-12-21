@@ -13,7 +13,8 @@ const messageSchema = new mongoose.Schema(
     audioDuration: { type: Number, default: 0 },
     readByRecipient: { type: Boolean, default: false },
     readByAdmin: { type: Boolean, default: false },
-    readByStaff: { type: Boolean, default: false }
+    readByStaff: { type: Boolean, default: false },
+    hiddenFor: { type: [String], default: [] }
   },
   { timestamps: true }
 );

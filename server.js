@@ -965,6 +965,24 @@ app.post('/api/messages/thread/:partnerId', requireAuth, async (req, res, next) 
   }
 });
 
+app.delete('/api/messages/thread/:partnerId', requireAuth, async (req, res, next) => {
+  try {
+    const result = await storage.clearThreadMessages({
+      partnerId: req.params.partnerId,
+      currentUser: req.user
+    });
+    res.json({ ok: true, clearedCount: result.clearedCount });
+  } catch (err) {
+    if (err && err.code === 'NOT_FOUND') {
+      return res.status(404).json({ error: err.message });
+    }
+    if (err && err.code === 'FORBIDDEN') {
+      return res.status(403).json({ error: err.message });
+    }
+    return next(err);
+  }
+});
+
 app.delete('/api/messages/:messageId', requireAuth, async (req, res, next) => {
   try {
     const result = await storage.deleteMessage({
@@ -993,6 +1011,34 @@ app.get('/api/calls/history', requireAuth, async (req, res, next) => {
     });
     return res.json({ ok: true, calls });
   } catch (err) {
+    return next(err);
+  }
+});
+
+app.delete('/api/calls/history', requireAuth, async (req, res, next) => {
+  try {
+    const partnerId = String((req.query && req.query.partnerId) || '').trim();
+    const result = await storage.clearCallHistory({
+      currentUser: req.user,
+      partnerId
+    });
+    return res.json({ ok: true, clearedCount: result.clearedCount });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.delete('/api/calls/history/:callId', requireAuth, async (req, res, next) => {
+  try {
+    const result = await storage.deleteCallHistoryEntry({
+      callId: req.params.callId,
+      currentUser: req.user
+    });
+    return res.json({ ok: true, callId: result.callId });
+  } catch (err) {
+    if (err && err.code === 'NOT_FOUND') {
+      return res.status(404).json({ error: err.message });
+    }
     return next(err);
   }
 });

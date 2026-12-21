@@ -186,6 +186,7 @@
     messagesCallHistoryPanel: document.getElementById('messages-call-history-panel'),
     callHistoryFilters: document.getElementById('call-history-filters'),
     callHistorySearch: document.getElementById('call-history-search'),
+    callHistoryClearBtn: document.getElementById('call-history-clear-btn'),
     callHistorySummary: document.getElementById('call-history-summary'),
     callHistoryList: document.getElementById('call-history-list'),
     callHistoryEmpty: document.getElementById('call-history-empty'),
@@ -198,6 +199,7 @@
     chatPartnerSub: document.getElementById('chat-partner-sub'),
     chatPermControls: document.getElementById('chat-perm-controls'),
     chatCallBtn: document.getElementById('chat-call-btn'),
+    chatClearBtn: document.getElementById('chat-clear-btn'),
     chatToggleMsgAdmin: document.getElementById('chat-toggle-msg-admin'),
     chatToggleMsgStaff: document.getElementById('chat-toggle-msg-staff'),
     chatOpenAllPermsBtn: document.getElementById('chat-open-all-perms-btn'),
@@ -2701,6 +2703,7 @@
       els.chatPartnerSub.textContent = 'Choose Admin or a Staff colleague on the left to chat.';
       els.chatForm.classList.add('hidden');
       if (els.chatCallBtn) els.chatCallBtn.classList.add('hidden');
+      if (els.chatClearBtn) els.chatClearBtn.classList.add('hidden');
       if (els.chatReadonlyNotice) els.chatReadonlyNotice.classList.add('hidden');
       if (els.chatPermControls) els.chatPermControls.classList.add('hidden');
       renderQuickChips();
@@ -2719,6 +2722,9 @@
     els.chatForm.classList.toggle('hidden', !canSendHere);
     if (els.chatCallBtn) {
       els.chatCallBtn.classList.toggle('hidden', !canSendHere);
+    }
+    if (els.chatClearBtn) {
+      els.chatClearBtn.classList.toggle('hidden', (state.activeMessages || []).length === 0);
     }
     if (els.chatReadonlyNotice) {
       els.chatReadonlyNotice.classList.toggle('hidden', canSendHere);
@@ -2847,6 +2853,9 @@
       els.callHistoryCount.textContent = String(allCalls.length);
       els.callHistoryCount.classList.toggle('hidden', allCalls.length === 0);
     }
+    if (els.callHistoryClearBtn) {
+      els.callHistoryClearBtn.classList.toggle('hidden', allCalls.length === 0);
+    }
 
     const myId = state.user ? state.user.id : '';
     const filter = state.callHistoryFilter || 'all';
@@ -2909,6 +2918,7 @@
               <div class="call-history-actions">
                 <button type="button" class="btn btn-sm btn-secondary" data-call-open-chat="${escapeHtml(meta.partnerId)}">💬 Chat</button>
                 ${canCallBack ? `<button type="button" class="btn btn-sm chat-call-btn" data-call-back-id="${escapeHtml(meta.partnerId)}">📞 Call</button>` : ''}
+                <button type="button" class="call-del-btn" data-delete-call-id="${escapeHtml(c.callId || c.id)}" title="Delete call record" aria-label="Delete call record">🗑</button>
               </div>
             </td>
           </tr>
@@ -2996,11 +3006,15 @@
           htmlParts.push(`<div class="chat-date-divider">${escapeHtml(dayLabel)}</div>`);
         }
         const meta = getCallDisplayMeta(c, myId);
+        const callRecId = c.callId || c.id;
         htmlParts.push(`
           <div class="chat-call-event-card ${escapeHtml(meta.dirClass)}">
             <div class="chat-call-event-top">
               <span>${meta.icon} ${escapeHtml(meta.titleText)}</span>
-              <span class="pill ${escapeHtml(meta.statusPillClass)}">${escapeHtml(meta.statusLabel)}</span>
+              <span class="chat-call-event-head-right">
+                <span class="pill ${escapeHtml(meta.statusPillClass)}">${escapeHtml(meta.statusLabel)}</span>
+                <button type="button" class="chat-msg-del-btn" data-delete-call-id="${escapeHtml(callRecId)}" title="Delete call record" aria-label="Delete call record">🗑</button>
+              </span>
             </div>
             <div class="chat-call-event-times">
               <span><strong>Started:</strong> ${escapeHtml(formatCallShortTime(c.startedAt))}</span>
@@ -3927,8 +3941,48 @@
   if (els.callHistorySearch) {
     els.callHistorySearch.addEventListener('input', renderCallHistory);
   }
+  if (els.callHistoryClearBtn) {
+    els.callHistoryClearBtn.addEventListener('click', async () => {
+      if (!(state.callHistory || []).length) return;
+      if (!window.confirm('Clear all your call history?')) return;
+      try {
+        els.callHistoryClearBtn.disabled = true;
+        await api('/api/calls/history', { method: 'DELETE' });
+        state.callHistory = [];
+        state.activeThreadCalls = [];
+        renderCallHistory();
+        if (state.activeMessageStaffId) {
+          renderChatMessages();
+        }
+        showToast('Call history cleared.');
+      } catch (err) {
+        showToast(err.message || 'Could not clear call history.', true);
+      } finally {
+        els.callHistoryClearBtn.disabled = false;
+      }
+    });
+  }
   if (els.callHistoryList) {
     els.callHistoryList.addEventListener('click', async (e) => {
+      const delCallBtn = e.target.closest('button[data-delete-call-id]');
+      if (delCallBtn) {
+        const callId = delCallBtn.dataset.deleteCallId;
+        if (!callId) return;
+        if (!window.confirm('Delete this call record?')) return;
+        try {
+          delCallBtn.disabled = true;
+          await api(`/api/calls/history/${encodeURIComponent(callId)}`, { method: 'DELETE' });
+          state.callHistory = (state.callHistory || []).filter((c) => String(c.callId || c.id) !== callId);
+          state.activeThreadCalls = (state.activeThreadCalls || []).filter((c) => String(c.callId || c.id) !== callId);
+          renderCallHistory();
+          if (state.activeMessageStaffId) renderChatMessages();
+          showToast('Call record deleted.');
+        } catch (err) {
+          delCallBtn.disabled = false;
+          showToast(err.message || 'Could not delete call record.', true);
+        }
+        return;
+      }
       const chatBtn = e.target.closest('button[data-call-open-chat]');
       if (chatBtn) {
         const pid = chatBtn.dataset.callOpenChat;
@@ -4007,7 +4061,49 @@
     els.chatInput.focus();
   });
 
+  if (els.chatClearBtn) {
+    els.chatClearBtn.addEventListener('click', async () => {
+      const pid = state.activeMessageStaffId;
+      if (!pid) return;
+      const thread = (state.messageThreads || []).find((t) => (t.partnerId || t.staffId) === pid);
+      const who = thread ? thread.title : 'this user';
+      if (!window.confirm(`Clear all chat messages with ${who}?`)) return;
+      try {
+        els.chatClearBtn.disabled = true;
+        await api(`/api/messages/thread/${encodeURIComponent(pid)}`, { method: 'DELETE' });
+        state.activeMessages = [];
+        renderChatThreadHeader();
+        renderChatMessages();
+        await loadMessageSummary(true);
+        showToast('Chat cleared.');
+      } catch (err) {
+        showToast(err.message || 'Could not clear chat.', true);
+      } finally {
+        els.chatClearBtn.disabled = false;
+      }
+    });
+  }
+
   els.chatThreadBody.addEventListener('click', async (e) => {
+    const delCallBtn = e.target.closest('button[data-delete-call-id]');
+    if (delCallBtn) {
+      const callId = delCallBtn.dataset.deleteCallId;
+      if (!callId) return;
+      if (!window.confirm('Delete this call record?')) return;
+      try {
+        delCallBtn.disabled = true;
+        await api(`/api/calls/history/${encodeURIComponent(callId)}`, { method: 'DELETE' });
+        state.activeThreadCalls = (state.activeThreadCalls || []).filter((c) => String(c.callId || c.id) !== callId);
+        state.callHistory = (state.callHistory || []).filter((c) => String(c.callId || c.id) !== callId);
+        renderChatMessages();
+        renderCallHistory();
+        showToast('Call record deleted.');
+      } catch (err) {
+        delCallBtn.disabled = false;
+        showToast(err.message || 'Could not delete call record.', true);
+      }
+      return;
+    }
     const btn = e.target.closest('button[data-delete-msg-id]');
     if (!btn) return;
     const msgId = btn.dataset.deleteMsgId;
@@ -4017,6 +4113,7 @@
       btn.disabled = true;
       await api(`/api/messages/${encodeURIComponent(msgId)}`, { method: 'DELETE' });
       state.activeMessages = (state.activeMessages || []).filter((m) => m.id !== msgId);
+      renderChatThreadHeader();
       renderChatMessages();
       await loadMessageSummary(true);
       loadNotifications(true);

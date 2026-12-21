@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=32" />
+  <link rel="stylesheet" href="/styles.css?v=33" />
 </head>
 
 <body>
@@ -907,6 +907,7 @@
                 </div>
                 <div class="chat-header-actions">
                   <button id="chat-call-btn" type="button" class="btn btn-sm chat-call-btn hidden" title="Start voice call">📞 Call</button>
+                  <button id="chat-clear-btn" type="button" class="btn btn-sm chat-clear-btn hidden" title="Clear messages in this chat">🧹 Clear Chat</button>
                   <div id="chat-perm-controls" class="chat-perm-controls hidden">
                     <label class="chat-perm-pill" title="Allow this staff member to message Admin">
                       <input id="chat-toggle-msg-admin" type="checkbox" />
@@ -965,8 +966,11 @@
                 <button type="button" class="filter-chip" data-call-filter="missed">Missed</button>
                 <button type="button" class="filter-chip" data-call-filter="declined">Declined</button>
               </div>
-              <div class="call-history-search-wrap">
-                <input id="call-history-search" type="search" class="search-input" placeholder="Search caller or recipient..." />
+              <div class="call-history-toolbar-right">
+                <div class="call-history-search-wrap">
+                  <input id="call-history-search" type="search" class="search-input" placeholder="Search caller or recipient..." />
+                </div>
+                <button id="call-history-clear-btn" type="button" class="btn btn-sm chat-clear-btn hidden" title="Clear all call history">🧹 Clear All Calls</button>
               </div>
             </div>
             <div id="call-history-summary" class="call-history-summary muted"></div>
@@ -1137,7 +1141,7 @@
   </div>
 
   <script src="/l1-schema.js?v=4"></script>
-  <script src="/app.js?v=33"></script>
+  <script src="/app.js?v=34"></script>
 </body>
 
 </html>
