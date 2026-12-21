@@ -1729,17 +1729,31 @@ textarea.field-control {
     padding: 24px 22px 26px;
   }
 }
-@media (max-width: 540px) {
+@media (max-width: 600px) {
   .login-screen {
-    padding: 12px;
-    align-items: flex-start;
+    padding: 0;
+    align-items: stretch;
+    background: var(--surface);
+  }
+  .auth-shell {
+    max-width: none;
+    width: 100%;
+    min-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+    grid-template-rows: auto 1fr;
+  }
+  .auth-hero {
+    padding: calc(18px + env(safe-area-inset-top)) 18px 18px;
   }
   .auth-row-2 {
     grid-template-columns: 1fr;
     gap: 0;
   }
   .login-card {
-    padding: 20px 16px 22px;
+    padding: 20px 18px calc(24px + env(safe-area-inset-bottom));
   }
 }
 
