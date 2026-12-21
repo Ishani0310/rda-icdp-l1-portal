@@ -4099,3 +4099,78 @@ textarea.field-control {
     display: none !important;
   }
 }
+
+/* Shared User Photo Avatars across Admin Table, Call History, Chat & Notifications */
+.user-avatar-sm {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #14488a, #1d5fb3);
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex: 0 0 auto;
+  border: 2px solid #dbeafe;
+}
+.user-avatar-sm img,
+.notif-item-icon img,
+.chat-msg-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.notif-item-icon {
+  overflow: hidden;
+}
+.admin-user-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.chat-msg-line {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.chat-msg-row.mine .chat-msg-line {
+  justify-content: flex-end;
+}
+.chat-msg-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #14488a, #1d5fb3);
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex: 0 0 auto;
+  border: 1px solid #cbd5e1;
+}
+.call-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+.call-dir-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  font-size: 0.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

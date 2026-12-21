@@ -730,6 +730,27 @@
     return src.slice(0, 2).toUpperCase();
   }
 
+  function buildAvatarInnerHtml(avatarUrl, name, email) {
+    const clean = avatarUrl ? String(avatarUrl) : '';
+    if (clean.startsWith('data:image/')) {
+      return `<img src="${escapeHtml(clean)}" alt="" />`;
+    }
+    return escapeHtml(getUserInitials(name, email));
+  }
+
+  function findUserAvatar(userId) {
+    const uid = String(userId || '');
+    if (!uid) return '';
+    if (state.user && String(state.user.id) === uid && state.user.avatarUrl) {
+      return state.user.avatarUrl;
+    }
+    const thread = (state.messageThreads || []).find((t) => String(t.partnerId || t.staffId) === uid && t.avatarUrl);
+    if (thread) return thread.avatarUrl;
+    const admU = (state.adminUsers || []).find((u) => String(u.id) === uid && u.avatarUrl);
+    if (admU) return admU.avatarUrl;
+    return '';
+  }
+
   function renderAvatarInto(el, userObj, fallbackName, fallbackEmail) {
     if (!el) return;
     const avatar = userObj && userObj.avatarUrl ? String(userObj.avatarUrl) : '';
@@ -2047,9 +2068,15 @@
         } else {
           actions.push('<span class="muted">Current Admin</span>');
         }
+        const avatarHtml = buildAvatarInnerHtml(u.avatarUrl, u.fullName, u.email);
         return `
           <tr>
-            <td data-label="Name"><strong>${escapeHtml(u.fullName)}</strong></td>
+            <td data-label="Name">
+              <div class="admin-user-cell">
+                <span class="user-avatar-sm">${avatarHtml}</span>
+                <strong>${escapeHtml(u.fullName)}</strong>
+              </div>
+            </td>
             <td data-label="Email">${escapeHtml(u.email)}</td>
             <td data-label="Designation">${escapeHtml(u.designation || '—')}</td>
             <td data-label="Role">${escapeHtml(u.role === 'admin' ? 'Admin' : 'Staff')}</td>
@@ -2322,9 +2349,14 @@
         const actorText = n.actorName
           ? `${n.actorName}${actorRoleLabel ? ` (${actorRoleLabel})` : ''}`
           : '';
+        const actorAvatar = n.actorAvatarUrl || (n.actorId ? findUserAvatar(n.actorId) : '');
+        const iconHtml =
+          actorAvatar && String(actorAvatar).startsWith('data:image/')
+            ? `<img src="${escapeHtml(actorAvatar)}" alt="${escapeHtml(n.actorName || 'User')}" />`
+            : icon;
         return `
           <button type="button" class="notif-item ${isUnread ? 'unread' : ''}" data-notif-id="${escapeHtml(n.id)}">
-            <span class="notif-item-icon ${sevCls}">${icon}</span>
+            <span class="notif-item-icon ${sevCls}">${iconHtml}</span>
             <div class="notif-item-body">
               <div class="notif-item-top">
                 <span class="notif-item-title">${escapeHtml(n.title)}</span>
@@ -3165,11 +3197,17 @@
           : meta.partnerRole === 'admin'
             ? 'Portal Admin'
             : 'Staff Member';
+        const partnerAvatar =
+          (meta.isOutgoing ? c.calleeAvatarUrl : c.callerAvatarUrl) || findUserAvatar(meta.partnerId);
+        const avatarInner = buildAvatarInnerHtml(partnerAvatar, meta.partnerName, meta.roleSub || meta.partnerName);
         return `
           <tr>
             <td data-label="Contact">
               <div class="call-history-person">
-                <span class="call-dir-icon ${escapeHtml(meta.dirClass)}" title="${escapeHtml(meta.titleText)}">${meta.icon}</span>
+                <span class="call-avatar-wrap">
+                  <span class="user-avatar-sm">${avatarInner}</span>
+                  <span class="call-dir-badge" title="${escapeHtml(meta.titleText)}">${meta.icon}</span>
+                </span>
                 <div>
                   <div class="call-person-name">${escapeHtml(meta.partnerName)}</div>
                   <div class="call-person-sub">${escapeHtml(meta.titleText)} · ${escapeHtml(roleSub)}</div>
@@ -3329,9 +3367,16 @@
       } else {
         bubbleBodyHtml = escapeHtml(m.text);
       }
+      const partnerAvatar = !mine ? findUserAvatar(m.senderId) : '';
+      const senderAvatarHtml = !mine
+        ? `<span class="chat-msg-avatar">${buildAvatarInnerHtml(partnerAvatar, who, '')}</span>`
+        : '';
       htmlParts.push(`
         <div class="chat-msg-row ${mine ? 'mine' : 'theirs'}">
-          <div class="chat-msg-bubble">${bubbleBodyHtml}</div>
+          <div class="chat-msg-line">
+            ${senderAvatarHtml}
+            <div class="chat-msg-bubble">${bubbleBodyHtml}</div>
+          </div>
           <div class="chat-msg-meta">${escapeHtml(who)}${timeStr ? ` · ${escapeHtml(timeStr)}` : ''} ${receiptHtml} ${delBtnHtml}</div>
         </div>
       `);
@@ -4088,6 +4133,32 @@
     els.profilePhotoInput.click();
   });
 
+  async function persistProfilePhotoNow(newAvatarUrl) {
+    const user = state.user;
+    if (!user || user.source !== 'db') return;
+    const fullName = (els.profileName && els.profileName.value.trim()) || user.fullName || '';
+    const designation = (els.profileDesignation && els.profileDesignation.value.trim()) || user.designation || '';
+    const email = (els.profileEmail && els.profileEmail.value.trim()) || user.email || '';
+    const res = await api('/api/auth/profile', {
+      method: 'PUT',
+      body: JSON.stringify({
+        fullName,
+        designation,
+        email,
+        avatarUrl: newAvatarUrl || ''
+      })
+    });
+    state.user = res.user;
+    state.profileDraftAvatar = res.user.avatarUrl || '';
+    updateUserUI();
+    renderProfileView();
+    loadMessageSummary(true);
+    loadNotifications(true);
+    if (state.user && state.user.role === 'admin') {
+      loadAdminUsers(false);
+    }
+  }
+
   els.profilePhotoInput.addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
     els.profilePhotoInput.value = '';
@@ -4097,16 +4168,30 @@
       const dataUrl = await resizeImageToDataUrl(file, 256);
       state.profileDraftAvatar = dataUrl;
       renderProfileView();
-      showToast('Photo selected — click Save Profile Changes to apply.');
+      if (state.user && state.user.source === 'db') {
+        await persistProfilePhotoNow(dataUrl);
+        showToast('Profile photo saved! Other team members can see it now.');
+      } else {
+        showToast('Photo selected.');
+      }
     } catch (err) {
       els.profileError.textContent = err.message;
       els.profileError.classList.remove('hidden');
     }
   });
 
-  els.profileRemovePhotoBtn.addEventListener('click', () => {
+  els.profileRemovePhotoBtn.addEventListener('click', async () => {
     state.profileDraftAvatar = '';
     renderProfileView();
+    if (state.user && state.user.source === 'db') {
+      try {
+        await persistProfilePhotoNow('');
+        showToast('Profile photo removed.');
+      } catch (err) {
+        els.profileError.textContent = err.message;
+        els.profileError.classList.remove('hidden');
+      }
+    }
   });
 
   els.profileForm.addEventListener('submit', async (e) => {
@@ -4127,6 +4212,11 @@
       updateUserUI();
       renderProfileView();
       renderDashboard();
+      loadMessageSummary(true);
+      loadNotifications(true);
+      if (state.user && state.user.role === 'admin') {
+        loadAdminUsers(false);
+      }
       showToast('Profile updated successfully.');
     } catch (err) {
       els.profileError.textContent = err.message;

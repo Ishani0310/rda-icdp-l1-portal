@@ -590,6 +590,18 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
     assert.equal(profileUpdate.user.designation, 'Senior Technical Officer');
     assert.ok(profileUpdate.user.avatarUrl.startsWith('data:image/png'));
 
+    // Other users immediately see the updated profile photo across Threads, Admin Users, and Notifications
+    const adminThreads = await fetch(`${base}/api/messages/threads`, { headers: adminHeaders }).then((r) => r.json());
+    const nimalThread = adminThreads.threads.find((t) => t.partnerId === staffId);
+    assert.ok(nimalThread && nimalThread.avatarUrl === profileUpdate.user.avatarUrl);
+
+    const adminUsersList = await fetch(`${base}/api/admin/users`, { headers: adminHeaders }).then((r) => r.json());
+    const nimalAdminRow = adminUsersList.users.find((u) => u.id === staffId);
+    assert.ok(nimalAdminRow && nimalAdminRow.avatarUrl === profileUpdate.user.avatarUrl);
+
+    const adminNotifsAfterPhoto = await fetch(`${base}/api/notifications`, { headers: adminHeaders }).then((r) => r.json());
+    assert.equal(adminNotifsAfterPhoto.ok, true);
+
     const dupEmailProfile = await fetch(`${base}/api/auth/profile`, {
       method: 'PUT',
       headers: { ...staffHeaders, 'Content-Type': 'application/json' },

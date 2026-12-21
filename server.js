@@ -574,8 +574,11 @@ app.put('/api/auth/profile', requireAuth, async (req, res, next) => {
       return res.status(404).json({ error: 'User account not found' });
     }
     const sessionUser = { ...updated, source: 'db' };
-    const session = activeSessions.get(req.authToken);
-    if (session) session.user = sessionUser;
+    for (const session of activeSessions.values()) {
+      if (session && session.user && String(session.user.id) === String(req.user.id)) {
+        session.user = sessionUser;
+      }
+    }
     return res.json({ ok: true, user: sessionUser });
   } catch (err) {
     if (err && err.code === 'DUPLICATE_EMAIL') {
