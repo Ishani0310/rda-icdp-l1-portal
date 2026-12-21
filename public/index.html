@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=26" />
+  <link rel="stylesheet" href="/styles.css?v=27" />
 </head>
 
 <body>
@@ -932,7 +932,10 @@
           <h3>Notifications <span id="notif-unread-pill" class="pill pill-warn hidden">0 new</span></h3>
           <p class="muted">Login/logout activity, new contracts, and new contractors.</p>
         </div>
-        <button id="notif-close-btn" type="button" class="btn btn-sm btn-secondary" aria-label="Close notifications">✕</button>
+        <div class="notif-head-actions">
+          <button id="notif-refresh-btn" type="button" class="btn btn-sm btn-secondary" title="Refresh notifications" aria-label="Refresh notifications">↻</button>
+          <button id="notif-close-btn" type="button" class="btn btn-sm btn-secondary" aria-label="Close notifications">✕</button>
+        </div>
       </div>
       <div class="notif-drawer-toolbar">
         <div class="notif-filter-tabs">
@@ -1058,7 +1061,7 @@
   </div>
 
   <script src="/l1-schema.js?v=4"></script>
-  <script src="/app.js?v=26"></script>
+  <script src="/app.js?v=27"></script>
 </body>
 
 </html>

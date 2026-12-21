@@ -134,6 +134,7 @@
     dashNotifBadge: document.getElementById('dash-notif-badge'),
     notifBackdrop: document.getElementById('notif-backdrop'),
     notifDrawer: document.getElementById('notif-drawer'),
+    notifRefreshBtn: document.getElementById('notif-refresh-btn'),
     notifCloseBtn: document.getElementById('notif-close-btn'),
     notifUnreadPill: document.getElementById('notif-unread-pill'),
     notifMarkAllBtn: document.getElementById('notif-mark-all-btn'),
@@ -389,7 +390,7 @@
     if (state.token) {
       headers.Authorization = `Bearer ${state.token}`;
     }
-    const res = await fetch(url, Object.assign({}, options, { headers }));
+    const res = await fetch(url, Object.assign({ cache: 'no-store' }, options, { headers }));
     if (res.status === 401) {
       stopNotifPolling();
       closeNotifDrawer();
@@ -2242,7 +2243,7 @@
     });
   }
 
-  async function loadMessageSummary(silent = true) {
+  async function loadMessageSummary(silent = true, throwOnError = false) {
     if (!state.token) return;
     try {
       const res = await api('/api/messages/threads');
@@ -2256,8 +2257,8 @@
       if (!silent && prevUnread < state.unreadMessages) {
         showToast('💬 You have a new message.');
       }
-    } catch {
-      // background fetch failures are non-fatal
+    } catch (err) {
+      if (throwOnError) throw err;
     }
   }
 
@@ -2655,10 +2656,16 @@
   }
 
   async function init() {
-    const health = await fetch('/api/health').then((r) => r.json());
-    state.authRequired = true;
-    state.setupRequired = Boolean(health.setupRequired);
-    updateStoragePill(health.storage);
+    try {
+      const health = await fetch('/api/health', { cache: 'no-store' }).then((r) => r.json());
+      state.authRequired = true;
+      state.setupRequired = Boolean(health.setupRequired);
+      updateStoragePill(health.storage);
+    } catch {
+      showLogin('login');
+      showToast('Could not connect to portal server.', true);
+      return;
+    }
 
     if (!state.token) {
       showLogin();
@@ -3220,8 +3227,34 @@
     await openDashboard();
   });
   els.messagesRefreshBtn.addEventListener('click', async () => {
-    await loadMessageSummary(true);
-    await loadActiveThreadMessages();
+    const prevText = els.messagesRefreshBtn.textContent;
+    els.messagesRefreshBtn.disabled = true;
+    els.messagesRefreshBtn.textContent = '↻ Refreshing...';
+    try {
+      const me = await api('/api/auth/me');
+      if (me && me.user) {
+        state.user = me.user;
+        updateUserUI();
+      }
+      await loadMessageSummary(true, true);
+      if (
+        !state.activeMessageStaffId ||
+        !state.messageThreads.some((t) => (t.partnerId || t.staffId) === state.activeMessageStaffId)
+      ) {
+        const first = state.messageThreads[0];
+        state.activeMessageStaffId = first ? first.partnerId || first.staffId : null;
+      }
+      renderMessageThreads();
+      await loadActiveThreadMessages(false);
+      showToast('Messages refreshed.');
+    } catch (err) {
+      if (err.message !== 'Authentication required') {
+        showToast(err.message || 'Could not refresh messages.', true);
+      }
+    } finally {
+      els.messagesRefreshBtn.disabled = false;
+      els.messagesRefreshBtn.textContent = prevText || '↻ Refresh';
+    }
   });
   els.messagesSearch.addEventListener('input', renderMessageThreads);
   els.messagesThreadsList.addEventListener('click', async (e) => {
@@ -3318,6 +3351,18 @@
       els.chatInput.focus();
     }
   });
+  if (els.notifRefreshBtn) {
+    els.notifRefreshBtn.addEventListener('click', async () => {
+      els.notifRefreshBtn.disabled = true;
+      try {
+        await loadNotifications(false);
+        renderNotifications();
+        showToast('Notifications refreshed.');
+      } finally {
+        els.notifRefreshBtn.disabled = false;
+      }
+    });
+  }
   els.notifCloseBtn.addEventListener('click', closeNotifDrawer);
   els.notifBackdrop.addEventListener('click', closeNotifDrawer);
 
@@ -3348,7 +3393,18 @@
     await openUsersView();
   });
   els.usersBackBtn.addEventListener('click', () => switchView('contracts'));
-  els.usersRefreshBtn.addEventListener('click', () => loadAdminUsers());
+  els.usersRefreshBtn.addEventListener('click', async () => {
+    const prevText = els.usersRefreshBtn.textContent;
+    els.usersRefreshBtn.disabled = true;
+    els.usersRefreshBtn.textContent = 'Refreshing...';
+    try {
+      await loadAdminUsers(true);
+      showToast('User list refreshed.');
+    } finally {
+      els.usersRefreshBtn.disabled = false;
+      els.usersRefreshBtn.textContent = prevText || 'Refresh List';
+    }
+  });
 
   document.querySelectorAll('[data-user-filter]').forEach((btn) => {
     btn.addEventListener('click', () => {

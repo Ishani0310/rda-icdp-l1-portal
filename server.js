@@ -15,6 +15,10 @@ const activeSessions = new Map();
 const resetRateLimits = new Map();
 
 app.use(express.json({ limit: '2mb' }));
+app.use('/api', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
 app.use(
   express.static(path.join(__dirname, 'public'), {
     etag: false,
