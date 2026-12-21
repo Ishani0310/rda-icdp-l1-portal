@@ -2270,6 +2270,30 @@ textarea.field-control {
   flex: 0 0 auto;
   white-space: nowrap;
 }
+.auth-approval-watch {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  display: grid;
+  gap: 10px;
+}
+.auth-approval-watch-text strong {
+  display: block;
+  font-size: 0.88rem;
+  color: #1e3a8a;
+}
+.auth-approval-watch-text span {
+  display: block;
+  font-size: 0.78rem;
+  margin-top: 2px;
+}
+.auth-approval-watch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 
 /* Sign Out Confirmation Modal */
 .confirm-modal-backdrop {

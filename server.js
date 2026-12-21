@@ -27,6 +27,19 @@ async function ensureWebPushConfigured() {
   return cachedVapidPublicKey;
 }
 
+async function createPendingNoticeToken(userId, email) {
+  const keys = await storage.getOrCreateVapidKeys();
+  const payload = `pending:${String(userId || '')}:${String(email || '').trim().toLowerCase()}`;
+  return crypto.createHmac('sha256', keys.privateKey).update(payload).digest('hex');
+}
+
+async function verifyPendingNoticeToken(userId, email, token) {
+  const cleanToken = String(token || '').trim();
+  if (!cleanToken) return false;
+  const expected = await createPendingNoticeToken(userId, email);
+  return safeStringEqual(cleanToken, expected);
+}
+
 async function sendWebPushToUser(userId, payload) {
   try {
     await ensureWebPushConfigured();
@@ -385,10 +398,16 @@ app.post('/api/auth/register', async (req, res, next) => {
       role: 'staff',
       status: 'pending'
     });
+    const [pendingNoticeToken, vapidPublicKey] = await Promise.all([
+      createPendingNoticeToken(created.id, created.email),
+      ensureWebPushConfigured().catch(() => '')
+    ]);
     return res.status(201).json({
       ok: true,
       pendingApproval: true,
       user: created,
+      pendingNoticeToken,
+      vapidPublicKey,
       message: 'Account created successfully. Please wait for Admin approval before signing in.'
     });
   } catch (err) {
@@ -438,9 +457,21 @@ app.post('/api/auth/login', async (req, res, next) => {
     const result = await storage.authenticateUser(cleanEmail, cleanPassword);
     if (!result.ok) {
       if (result.reason === 'pending') {
+        const pUser = result.user || {};
+        const [pendingNoticeToken, vapidPublicKey] = pUser.id
+          ? await Promise.all([
+              createPendingNoticeToken(pUser.id, pUser.email),
+              ensureWebPushConfigured().catch(() => '')
+            ])
+          : ['', ''];
         return res.status(403).json({
           error: 'Your account is waiting for Admin approval.',
-          code: 'PENDING_APPROVAL'
+          code: 'PENDING_APPROVAL',
+          pendingUserId: pUser.id || '',
+          pendingEmail: pUser.email || cleanEmail,
+          pendingFullName: pUser.fullName || '',
+          pendingNoticeToken,
+          vapidPublicKey
         });
       }
       if (result.reason === 'rejected') {
@@ -496,6 +527,28 @@ app.post('/api/login', async (req, res) => {
 
 app.get('/api/auth/me', requireAuth, (req, res) => {
   res.json({ ok: true, user: req.user });
+});
+
+app.get('/api/auth/pending-status', async (req, res, next) => {
+  try {
+    const userId = String((req.query && req.query.userId) || '').trim();
+    const email = String((req.query && req.query.email) || '').trim().toLowerCase();
+    const token = String((req.query && req.query.token) || '').trim();
+    if (!userId || !email || !(await verifyPendingNoticeToken(userId, email, token))) {
+      return res.status(403).json({ error: 'Invalid pending verification token.' });
+    }
+    const found = await storage.findUserById(userId);
+    if (!found || String(found.email || '').toLowerCase() !== email) {
+      return res.json({ ok: true, status: 'deleted' });
+    }
+    return res.json({
+      ok: true,
+      status: found.status,
+      fullName: found.fullName || ''
+    });
+  } catch (err) {
+    return next(err);
+  }
 });
 
 app.put('/api/auth/profile', requireAuth, async (req, res, next) => {
@@ -718,6 +771,14 @@ app.post('/api/admin/users/:id/approve', requireAuth, requireAdmin, async (req, 
     if (!updated) {
       return res.status(404).json({ error: 'User account not found' });
     }
+    sendWebPushToUser(updated.id, {
+      kind: 'account_approved',
+      title: '✅ Account Approved · RDA L1 Portal',
+      body: `Admin has accepted your account (${updated.email}). You can log in now!`,
+      tag: `account-approved-${updated.id}`,
+      requireInteraction: true,
+      url: '/'
+    });
     return res.json({ ok: true, user: updated });
   } catch (err) {
     return next(err);
@@ -856,6 +917,32 @@ app.get('/api/push/vapid-public-key', requireAuth, async (req, res, next) => {
     res.json({ ok: true, publicKey });
   } catch (err) {
     next(err);
+  }
+});
+
+app.post('/api/push/pending-subscribe', async (req, res, next) => {
+  try {
+    const { userId, email, token, subscription } = req.body || {};
+    const cleanUserId = String(userId || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanUserId || !cleanEmail || !(await verifyPendingNoticeToken(cleanUserId, cleanEmail, token))) {
+      return res.status(403).json({ error: 'Invalid pending push verification token.' });
+    }
+    const found = await storage.findUserById(cleanUserId);
+    if (!found || String(found.email || '').toLowerCase() !== cleanEmail || found.status !== 'pending') {
+      return res.status(409).json({ error: 'Account is no longer waiting for approval.' });
+    }
+    const result = await storage.savePushSubscription({
+      userId: found.id,
+      subscription,
+      userAgent: req.headers['user-agent'] || ''
+    });
+    return res.status(201).json(result);
+  } catch (err) {
+    if (err && err.code === 'VALIDATION') {
+      return res.status(400).json({ error: err.message });
+    }
+    return next(err);
   }
 });
 

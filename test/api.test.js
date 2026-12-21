@@ -480,7 +480,38 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
     assert.equal(regJson.pendingApproval, true);
     assert.equal(regJson.token, undefined);
     assert.equal(regJson.user.status, 'pending');
+    assert.ok(regJson.pendingNoticeToken && regJson.vapidPublicKey);
     const staffId = regJson.user.id;
+
+    // Pending user can subscribe for approval device push and check pending status using pendingNoticeToken
+    const badPendingSub = await fetch(`${base}/api/push/pending-subscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: staffId,
+        email: 'nimal@rda.gov.lk',
+        token: 'wrong-token',
+        subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/pending-1', keys: { p256dh: 'K1', auth: 'A1' } }
+      })
+    });
+    assert.equal(badPendingSub.status, 403);
+
+    const goodPendingSub = await fetch(`${base}/api/push/pending-subscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: staffId,
+        email: 'nimal@rda.gov.lk',
+        token: regJson.pendingNoticeToken,
+        subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/pending-1', keys: { p256dh: 'K1', auth: 'A1' } }
+      })
+    });
+    assert.equal(goodPendingSub.status, 201);
+
+    const statusBefore = await fetch(
+      `${base}/api/auth/pending-status?userId=${encodeURIComponent(staffId)}&email=${encodeURIComponent('nimal@rda.gov.lk')}&token=${encodeURIComponent(regJson.pendingNoticeToken)}`
+    ).then((r) => r.json());
+    assert.equal(statusBefore.status, 'pending');
 
     // 3. Pending user cannot log in until approved
     const pendingLogin = await fetch(`${base}/api/auth/login`, {
@@ -491,6 +522,7 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
     assert.equal(pendingLogin.status, 403);
     const pendingLoginJson = await pendingLogin.json();
     assert.equal(pendingLoginJson.code, 'PENDING_APPROVAL');
+    assert.ok(pendingLoginJson.pendingNoticeToken && pendingLoginJson.pendingUserId === staffId);
 
     // 4. Admin sees pending user in list and dashboard (notifications remain focused on activity only), then approves
     const listRes = await fetch(`${base}/api/admin/users`, { headers: adminHeaders }).then((r) => r.json());
@@ -510,6 +542,11 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
     assert.equal(approveRes.status, 200);
     const approveJson = await approveRes.json();
     assert.equal(approveJson.user.status, 'approved');
+
+    const statusAfter = await fetch(
+      `${base}/api/auth/pending-status?userId=${encodeURIComponent(staffId)}&email=${encodeURIComponent('nimal@rda.gov.lk')}&token=${encodeURIComponent(regJson.pendingNoticeToken)}`
+    ).then((r) => r.json());
+    assert.equal(statusAfter.status, 'approved');
 
     // 5. Approved user can now log in and update own profile (name, email, designation, avatar), but cannot access admin routes
     const staffLogin = await fetch(`${base}/api/auth/login`, {

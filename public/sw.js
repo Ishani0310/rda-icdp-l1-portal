@@ -43,9 +43,10 @@ self.addEventListener('notificationclick', (event) => {
         if ('focus' in client) {
           client.focus();
           client.postMessage({
-            type: 'FOCUS_CHAT',
+            type: data.kind === 'account_approved' ? 'ACCOUNT_APPROVED' : 'FOCUS_CHAT',
             partnerId: data.partnerId || '',
-            kind: data.kind || 'message'
+            kind: data.kind || 'message',
+            url: data.url || '/'
           });
           return;
         }

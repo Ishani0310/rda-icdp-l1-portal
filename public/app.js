@@ -66,7 +66,13 @@
     loginEmail: document.getElementById('login-email'),
     loginPassword: document.getElementById('login-password'),
     loginForgotBtn: document.getElementById('login-forgot-btn'),
+    loginNotice: document.getElementById('login-notice'),
     loginError: document.getElementById('login-error'),
+    authApprovalWatch: document.getElementById('auth-approval-watch'),
+    authApprovalWatchTitle: document.getElementById('auth-approval-watch-title'),
+    authApprovalWatchSub: document.getElementById('auth-approval-watch-sub'),
+    authEnableApprovalPushBtn: document.getElementById('auth-enable-approval-push-btn'),
+    authDismissApprovalWatchBtn: document.getElementById('auth-dismiss-approval-watch-btn'),
     authForgotPanel: document.getElementById('auth-forgot-panel'),
     forgotBackBtn: document.getElementById('forgot-back-btn'),
     forgotError: document.getElementById('forgot-error'),
@@ -517,13 +523,188 @@
     showLogin();
   }
 
+  function loadPendingApprovalInfo() {
+    try {
+      const raw = localStorage.getItem('l1_pending_approval');
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && parsed.userId && parsed.email && parsed.token) return parsed;
+    } catch { }
+    return null;
+  }
+
+  function savePendingApprovalInfo(info) {
+    try {
+      if (info && info.userId && info.email && info.token) {
+        localStorage.setItem('l1_pending_approval', JSON.stringify(info));
+      } else {
+        localStorage.removeItem('l1_pending_approval');
+      }
+    } catch { }
+  }
+
+  let pendingApprovalTimer = null;
+  let pendingPushBoundUserId = '';
+
+  function stopPendingApprovalPolling() {
+    if (pendingApprovalTimer) {
+      clearInterval(pendingApprovalTimer);
+      pendingApprovalTimer = null;
+    }
+  }
+
+  function renderPendingApprovalWatch() {
+    if (!els.authApprovalWatch) return;
+    const pending = loadPendingApprovalInfo();
+    if (!pending || state.token) {
+      els.authApprovalWatch.classList.add('hidden');
+      return;
+    }
+    els.authApprovalWatch.classList.remove('hidden');
+    if (els.authApprovalWatchTitle) {
+      els.authApprovalWatchTitle.textContent = `⏳ Waiting for Admin Approval (${pending.email})`;
+    }
+    const perm = getDeviceNotifPermission();
+    const isPushBound = perm === 'granted' && pendingPushBoundUserId === pending.userId;
+    if (els.authApprovalWatchSub) {
+      if (isPushBound) {
+        els.authApprovalWatchSub.textContent = '🔔 Device alert active! You will receive a notification as soon as Admin accepts your account (even if you close this tab).';
+      } else if (perm === 'denied') {
+        els.authApprovalWatchSub.textContent = 'Browser notifications are blocked. Allow Notifications in site settings or keep this page open for auto-check.';
+      } else {
+        els.authApprovalWatchSub.textContent = 'Turn on device alerts so your device notifies you the moment Admin approves your account.';
+      }
+    }
+    if (els.authEnableApprovalPushBtn) {
+      els.authEnableApprovalPushBtn.classList.toggle('hidden', isPushBound || perm === 'unsupported' || perm === 'denied');
+    }
+  }
+
+  async function subscribePendingApprovalPush(pending, askPermission = false) {
+    if (!pending || !pending.userId || !pending.email || !pending.token) return false;
+    let perm = getDeviceNotifPermission();
+    if (perm === 'unsupported') return false;
+    if (askPermission && perm === 'default') {
+      try {
+        perm = await window.Notification.requestPermission();
+      } catch {
+        perm = getDeviceNotifPermission();
+      }
+    }
+    if (perm !== 'granted') {
+      renderPendingApprovalWatch();
+      return false;
+    }
+    try {
+      const readyReg = await getReadyServiceWorker(3000);
+      if (!readyReg || !readyReg.pushManager || !pending.vapidPublicKey) {
+        renderPendingApprovalWatch();
+        return false;
+      }
+      let sub = await readyReg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await readyReg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(pending.vapidPublicKey)
+        });
+      }
+      if (!sub) return false;
+      const jsonSub = sub.toJSON ? sub.toJSON() : JSON.parse(JSON.stringify(sub));
+      const res = await fetch('/api/push/pending-subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: pending.userId,
+          email: pending.email,
+          token: pending.token,
+          subscription: jsonSub
+        })
+      });
+      if (res.ok) {
+        pendingPushBoundUserId = pending.userId;
+        renderPendingApprovalWatch();
+        return true;
+      }
+    } catch { }
+    renderPendingApprovalWatch();
+    return false;
+  }
+
+  async function pollPendingApprovalStatus() {
+    if (state.token) {
+      stopPendingApprovalPolling();
+      return;
+    }
+    const pending = loadPendingApprovalInfo();
+    if (!pending) {
+      stopPendingApprovalPolling();
+      renderPendingApprovalWatch();
+      return;
+    }
+    try {
+      const url = `/api/auth/pending-status?userId=${encodeURIComponent(pending.userId)}&email=${encodeURIComponent(pending.email)}&token=${encodeURIComponent(pending.token)}`;
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.status === 'approved') {
+        stopPendingApprovalPolling();
+        savePendingApprovalInfo(null);
+        pendingPushBoundUserId = '';
+        renderPendingApprovalWatch();
+        setAuthMode('login');
+        if (els.loginEmail && pending.email) {
+          els.loginEmail.value = pending.email;
+        }
+        if (els.loginNotice) {
+          els.loginNotice.textContent = `✅ Admin has approved your account (${pending.email})! You can log in now.`;
+          els.loginNotice.classList.remove('hidden');
+        }
+        playMessageChime();
+        sendDeviceNotification({
+          title: '✅ Account Approved · RDA L1 Portal',
+          body: `Admin has accepted your account (${pending.email}). You can log in now!`,
+          tag: `account-approved-${pending.userId}`,
+          requireInteraction: true,
+          kind: 'account_approved'
+        });
+        showToast('Your account is approved! You can sign in now.');
+      } else if (data.status === 'rejected' || data.status === 'deleted') {
+        stopPendingApprovalPolling();
+        savePendingApprovalInfo(null);
+        pendingPushBoundUserId = '';
+        renderPendingApprovalWatch();
+        if (els.loginError) {
+          els.loginError.textContent =
+            data.status === 'rejected'
+              ? 'Your account request was rejected by the Admin.'
+              : 'Your pending account request is no longer active.';
+          els.loginError.classList.remove('hidden');
+        }
+      }
+    } catch { }
+  }
+
+  function startPendingApprovalPolling() {
+    stopPendingApprovalPolling();
+    const pending = loadPendingApprovalInfo();
+    renderPendingApprovalWatch();
+    if (!pending || state.token) return;
+    if (getDeviceNotifPermission() === 'granted') {
+      subscribePendingApprovalPush(pending, false);
+    }
+    pollPendingApprovalStatus();
+    pendingApprovalTimer = setInterval(pollPendingApprovalStatus, 5000);
+  }
+
   function showLogin(mode) {
     setAuthMode(mode || (state.setupRequired ? 'setup' : 'login'));
     els.loginScreen.classList.remove('hidden');
     els.appShell.classList.add('hidden');
+    startPendingApprovalPolling();
   }
 
   function showApp() {
+    stopPendingApprovalPolling();
+    if (els.authApprovalWatch) els.authApprovalWatch.classList.add('hidden');
     els.loginScreen.classList.add('hidden');
     els.appShell.classList.remove('hidden');
     updateUserUI();
@@ -2205,7 +2386,14 @@
 
     navigator.serviceWorker.addEventListener('message', (event) => {
       const data = event && event.data;
-      if (!data || data.type !== 'FOCUS_CHAT') return;
+      if (!data) return;
+      if (data.type === 'ACCOUNT_APPROVED') {
+        if (!state.token) {
+          pollPendingApprovalStatus();
+        }
+        return;
+      }
+      if (data.type !== 'FOCUS_CHAT') return;
       if (!state.token || !state.user) return;
       openMessagesView(data.partnerId || null);
     });
@@ -3638,6 +3826,7 @@
   els.loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     els.loginError.classList.add('hidden');
+    if (els.loginNotice) els.loginNotice.classList.add('hidden');
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
@@ -3648,7 +3837,23 @@
         })
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Login failed');
+      if (!res.ok) {
+        if (json && json.code === 'PENDING_APPROVAL' && json.pendingUserId && json.pendingNoticeToken) {
+          const pendingInfo = {
+            userId: json.pendingUserId,
+            email: json.pendingEmail || els.loginEmail.value.trim().toLowerCase(),
+            fullName: json.pendingFullName || '',
+            token: json.pendingNoticeToken,
+            vapidPublicKey: json.vapidPublicKey || ''
+          };
+          savePendingApprovalInfo(pendingInfo);
+          await subscribePendingApprovalPush(pendingInfo, true);
+          startPendingApprovalPolling();
+        }
+        throw new Error((json && json.error) || 'Login failed');
+      }
+      savePendingApprovalInfo(null);
+      pendingPushBoundUserId = '';
       state.token = json.token;
       state.user = json.user;
       localStorage.setItem('l1_portal_token', state.token);
@@ -3670,12 +3875,13 @@
       return;
     }
     try {
+      const regEmailVal = els.registerEmail.value.trim().toLowerCase();
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           fullName: els.registerName.value.trim(),
-          email: els.registerEmail.value.trim(),
+          email: regEmailVal,
           designation: els.registerDesignation.value.trim(),
           password: els.registerPassword.value
         })
@@ -3686,11 +3892,44 @@
       els.registerSuccess.textContent =
         json.message || 'Account created. Please wait for Admin approval before signing in.';
       els.registerSuccess.classList.remove('hidden');
+      if (json.user && json.user.id && json.pendingNoticeToken) {
+        const pendingInfo = {
+          userId: json.user.id,
+          email: json.user.email || regEmailVal,
+          fullName: json.user.fullName || '',
+          token: json.pendingNoticeToken,
+          vapidPublicKey: json.vapidPublicKey || ''
+        };
+        savePendingApprovalInfo(pendingInfo);
+        await subscribePendingApprovalPush(pendingInfo, true);
+        startPendingApprovalPolling();
+      }
     } catch (err) {
       els.registerError.textContent = err.message;
       els.registerError.classList.remove('hidden');
     }
   });
+
+  if (els.authEnableApprovalPushBtn) {
+    els.authEnableApprovalPushBtn.addEventListener('click', async () => {
+      const pending = loadPendingApprovalInfo();
+      if (!pending) return;
+      const ok = await subscribePendingApprovalPush(pending, true);
+      if (ok) {
+        showToast('Device notification enabled! You will be alerted as soon as Admin approves.');
+      } else if (getDeviceNotifPermission() === 'denied') {
+        showToast('Notifications are blocked. Allow Notifications in browser settings.', true);
+      }
+    });
+  }
+  if (els.authDismissApprovalWatchBtn) {
+    els.authDismissApprovalWatchBtn.addEventListener('click', () => {
+      stopPendingApprovalPolling();
+      savePendingApprovalInfo(null);
+      pendingPushBoundUserId = '';
+      renderPendingApprovalWatch();
+    });
+  }
 
   els.sidebarOpenBtn.addEventListener('click', openSidebar);
   els.sidebarCloseBtn.addEventListener('click', closeSidebar);

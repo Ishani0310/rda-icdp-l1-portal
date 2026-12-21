@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=34" />
+  <link rel="stylesheet" href="/styles.css?v=35" />
 </head>
 
 <body>
@@ -125,6 +125,7 @@
                 autocomplete="current-password" />
             </div>
 
+            <div id="login-notice" class="success-text hidden"></div>
             <div id="login-error" class="error-text hidden"></div>
             <button type="submit" class="btn btn-primary btn-full auth-submit-btn">Sign In</button>
           </form>
@@ -166,6 +167,17 @@
             <div id="register-success" class="success-text hidden"></div>
             <button type="submit" class="btn btn-primary btn-full auth-submit-btn">Create Account</button>
           </form>
+
+          <div id="auth-approval-watch" class="auth-approval-watch hidden">
+            <div class="auth-approval-watch-text">
+              <strong id="auth-approval-watch-title">⏳ Waiting for Admin Approval</strong>
+              <span id="auth-approval-watch-sub" class="muted">We'll notify this device as soon as Admin accepts your account.</span>
+            </div>
+            <div class="auth-approval-watch-actions">
+              <button id="auth-enable-approval-push-btn" type="button" class="btn btn-sm btn-primary hidden">📲 Notify My Device</button>
+              <button id="auth-dismiss-approval-watch-btn" type="button" class="btn btn-sm btn-secondary">Dismiss</button>
+            </div>
+          </div>
         </div>
 
         <!-- Secure Password Recovery Panel (Forgot Password) -->
@@ -1141,7 +1153,7 @@
   </div>
 
   <script src="/l1-schema.js?v=6"></script>
-  <script src="/app.js?v=35"></script>
+  <script src="/app.js?v=36"></script>
 </body>
 
 </html>
