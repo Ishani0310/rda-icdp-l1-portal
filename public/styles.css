@@ -1367,10 +1367,20 @@ textarea.field-control {
     justify-content: center;
   }
   .form-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .section-sidebar {
     position: static;
+  }
+  .section-sidebar,
+  .sidebar-card,
+  .form-content,
+  .section-banner,
+  .field-card,
+  .field-input-row,
+  .view-section {
+    min-width: 0;
+    max-width: 100%;
   }
   .section-nav {
     flex-direction: row;
@@ -3788,11 +3798,51 @@ textarea.field-control {
 }
 
 @media screen and (max-width: 720px) {
+  html,
+  body,
+  .app-shell,
+  .app-main-area {
+    max-width: 100%;
+    overflow-x: clip;
+  }
   .site-header {
     padding-top: calc(12px + env(safe-area-inset-top));
-    position: sticky;
-    top: 0;
-    z-index: 40;
+    position: static;
+  }
+  .header-top-row {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .brand-group {
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+  }
+  .menu-toggle-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .contract-pill {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .notif-bell-btn {
+    flex: 0 0 auto;
+  }
+  .road-subtitle {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 0.78rem;
+  }
+  .field-control,
+  .computed-box,
+  .comment-input {
+    min-width: 0;
+    width: 100%;
   }
   .left-sidebar {
     padding-top: env(safe-area-inset-top);
