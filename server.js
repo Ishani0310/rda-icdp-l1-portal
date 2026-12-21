@@ -916,6 +916,31 @@ app.get('/api/notifications', requireAuth, async (req, res, next) => {
   }
 });
 
+app.delete('/api/notifications', requireAuth, async (req, res, next) => {
+  try {
+    const result = await storage.clearNotifications({ userId: req.user.id });
+    res.json({ ok: true, clearedAt: result.clearedAt });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.delete('/api/notifications/:notifId', requireAuth, async (req, res, next) => {
+  try {
+    const notifId = String(req.params.notifId || '').trim();
+    if (!notifId) {
+      return res.status(400).json({ error: 'Notification ID is required.' });
+    }
+    const result = await storage.deleteNotification({
+      userId: req.user.id,
+      notifId
+    });
+    res.json({ ok: true, id: result.id });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Web Push Notifications (Background OS alerts for Calls & Messages)
 app.get('/api/push/vapid-public-key', requireAuth, async (req, res, next) => {
   try {

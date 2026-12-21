@@ -13,7 +13,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=40" />
+  <link rel="stylesheet" href="/styles.css?v=41" />
 </head>
 
 <body>
@@ -1037,7 +1037,10 @@
           <button type="button" class="btn btn-sm btn-secondary" data-notif-filter="auth">Login/Logout</button>
           <button type="button" class="btn btn-sm btn-secondary" data-notif-filter="entries">Contracts</button>
         </div>
-        <button id="notif-mark-all-btn" type="button" class="btn btn-sm btn-link">Mark all read</button>
+        <div class="notif-toolbar-actions">
+          <button id="notif-mark-all-btn" type="button" class="btn btn-sm btn-link">Mark all read</button>
+          <button id="notif-clear-all-btn" type="button" class="btn btn-sm chat-clear-btn hidden" title="Delete all notifications">🗑 Clear All</button>
+        </div>
       </div>
       <div id="notif-list" class="notif-list"></div>
       <div id="notif-empty" class="empty-state hidden">
@@ -1194,7 +1197,7 @@
   </div>
 
   <script src="/l1-schema.js?v=7"></script>
-  <script src="/app.js?v=40"></script>
+  <script src="/app.js?v=41"></script>
 </body>
 
 </html>

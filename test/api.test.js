@@ -1506,3 +1506,98 @@ test('Bridge specialty hides key activities (Rows 28-30) in schema visibility he
   );
   assert.equal(contractBridgeVisible.length, expSec.fields.length - 3);
 });
+
+test('Users can delete single notifications and clear all notifications without losing future alerts', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l1-portal-notifdel-'));
+  const port = 3505;
+  const proc = await startTestServer(port, tmpDir);
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const setupRes = await fetch(`${base}/api/auth/setup-admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Notif Admin',
+        email: 'admin@rda.gov.lk',
+        designation: 'Project Engineer',
+        password: 'admin-pass-1'
+      })
+    }).then((r) => r.json());
+    const adminHeaders = {
+      Authorization: `Bearer ${setupRes.token}`,
+      'Content-Type': 'application/json'
+    };
+
+    // Register & approve a staff member and create a contract to generate multiple notifications
+    await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Notif Staff',
+        email: 'staff@rda.gov.lk',
+        designation: 'Technical Officer',
+        password: 'staff-pass-1'
+      })
+    });
+    const usersData = await fetch(`${base}/api/admin/users`, { headers: adminHeaders }).then((r) => r.json());
+    const staffId = usersData.users.find((u) => u.email === 'staff@rda.gov.lk').id;
+    await fetch(`${base}/api/admin/users/${staffId}/approve`, { method: 'POST', headers: adminHeaders });
+
+    const staffLogin = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'staff@rda.gov.lk', password: 'staff-pass-1' })
+    }).then((r) => r.json());
+    const staffHeaders = { Authorization: `Bearer ${staffLogin.token}`, 'Content-Type': 'application/json' };
+
+    await fetch(`${base}/api/contracts`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ contractNumber: 'RDA-NOTIF-1', project: 'Old Project' })
+    });
+
+    const initialAdminNotifs = await fetch(`${base}/api/notifications`, { headers: adminHeaders }).then((r) => r.json());
+    assert.ok(initialAdminNotifs.notifications.length >= 2);
+    const firstId = initialAdminNotifs.notifications[0].id;
+
+    // 1. Delete single notification for Admin
+    const delSingle = await fetch(`${base}/api/notifications/${encodeURIComponent(firstId)}`, {
+      method: 'DELETE',
+      headers: adminHeaders
+    }).then((r) => r.json());
+    assert.equal(delSingle.ok, true);
+
+    const afterSingle = await fetch(`${base}/api/notifications`, { headers: adminHeaders }).then((r) => r.json());
+    assert.equal(afterSingle.notifications.some((n) => n.id === firstId), false);
+    assert.equal(afterSingle.notifications.length, initialAdminNotifs.notifications.length - 1);
+
+    // 2. Clear all notifications for Admin; Staff's notifications remain unaffected
+    const clearAll = await fetch(`${base}/api/notifications`, {
+      method: 'DELETE',
+      headers: adminHeaders
+    }).then((r) => r.json());
+    assert.equal(clearAll.ok, true);
+
+    const afterClear = await fetch(`${base}/api/notifications`, { headers: adminHeaders }).then((r) => r.json());
+    assert.equal(afterClear.notifications.length, 0);
+
+    const staffNotifsBefore = await fetch(`${base}/api/notifications`, { headers: staffHeaders }).then((r) => r.json());
+    assert.ok(staffNotifsBefore.notifications.length >= 1);
+
+    // 3. New activity after clearing appears normally
+    await new Promise((r) => setTimeout(r, 25));
+    await fetch(`${base}/api/contracts`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ contractNumber: 'RDA-NOTIF-2', project: 'Fresh Project' })
+    });
+
+    const afterNewContract = await fetch(`${base}/api/notifications`, { headers: adminHeaders }).then((r) => r.json());
+    assert.equal(afterNewContract.notifications.length, 1);
+    assert.match(afterNewContract.notifications[0].message, /RDA-NOTIF-2/);
+  } finally {
+    proc.kill();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

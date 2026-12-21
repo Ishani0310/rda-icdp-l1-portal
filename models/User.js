@@ -30,7 +30,9 @@ const userSchema = new mongoose.Schema(
       canDelete: { type: Boolean, default: false },
       canMessageAdmin: { type: Boolean, default: true },
       canMessageStaff: { type: Boolean, default: true }
-    }
+    },
+    notifClearedBefore: { type: Date, default: null },
+    hiddenNotifIds: { type: [String], default: [] }
   },
   { timestamps: true }
 );

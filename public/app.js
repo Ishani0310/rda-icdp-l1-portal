@@ -156,6 +156,7 @@
     notifCloseBtn: document.getElementById('notif-close-btn'),
     notifUnreadPill: document.getElementById('notif-unread-pill'),
     notifMarkAllBtn: document.getElementById('notif-mark-all-btn'),
+    notifClearAllBtn: document.getElementById('notif-clear-all-btn'),
     notifList: document.getElementById('notif-list'),
     notifEmpty: document.getElementById('notif-empty'),
     signoutModal: document.getElementById('signout-modal'),
@@ -2326,6 +2327,10 @@
       btn.classList.toggle('btn-secondary', !isActive);
     });
 
+    if (els.notifClearAllBtn) {
+      els.notifClearAllBtn.classList.toggle('hidden', !(state.notifications && state.notifications.length > 0));
+    }
+
     const filtered = (state.notifications || []).filter((n) => {
       if (state.notifFilter === 'unread') return !readSet.has(n.id);
       if (state.notifFilter === 'auth') return n.subtype === 'login' || n.subtype === 'logout';
@@ -2366,23 +2371,26 @@
             ? `<img src="${escapeHtml(actorAvatar)}" alt="${escapeHtml(n.actorName || 'User')}" />`
             : icon;
         return `
-          <button type="button" class="notif-item ${isUnread ? 'unread' : ''}" data-notif-id="${escapeHtml(n.id)}">
-            <span class="notif-item-icon ${sevCls}">${iconHtml}</span>
-            <div class="notif-item-body">
-              <div class="notif-item-top">
-                <span class="notif-item-title">${escapeHtml(n.title)}</span>
-                ${isUnread ? '<span class="notif-unread-dot" aria-label="Unread"></span>' : ''}
+          <div class="notif-item ${isUnread ? 'unread' : ''}">
+            <button type="button" class="notif-item-main" data-notif-id="${escapeHtml(n.id)}">
+              <span class="notif-item-icon ${sevCls}">${iconHtml}</span>
+              <div class="notif-item-body">
+                <div class="notif-item-top">
+                  <span class="notif-item-title">${escapeHtml(n.title)}</span>
+                  ${isUnread ? '<span class="notif-unread-dot" aria-label="Unread"></span>' : ''}
+                </div>
+                <div class="notif-item-msg">${escapeHtml(n.message)}</div>
+                ${actorText || timeStr
+              ? `<div class="notif-item-foot">
+                        ${actorText ? `<span class="notif-actor-pill">👤 By ${escapeHtml(actorText)}</span>` : '<span></span>'}
+                        ${timeStr ? `<span class="notif-item-time">${escapeHtml(timeStr)}</span>` : ''}
+                      </div>`
+              : ''
+            }
               </div>
-              <div class="notif-item-msg">${escapeHtml(n.message)}</div>
-              ${actorText || timeStr
-            ? `<div class="notif-item-foot">
-                      ${actorText ? `<span class="notif-actor-pill">👤 By ${escapeHtml(actorText)}</span>` : '<span></span>'}
-                      ${timeStr ? `<span class="notif-item-time">${escapeHtml(timeStr)}</span>` : ''}
-                    </div>`
-            : ''
-          }
-            </div>
-          </button>
+            </button>
+            <button type="button" class="notif-delete-btn" data-delete-notif-id="${escapeHtml(n.id)}" title="Delete notification" aria-label="Delete notification">🗑</button>
+          </div>
         `;
       })
       .join('');
@@ -5197,7 +5205,48 @@
     showToast('All notifications marked as read.');
   });
 
+  if (els.notifClearAllBtn) {
+    els.notifClearAllBtn.addEventListener('click', async () => {
+      if (!(state.notifications || []).length) return;
+      if (!window.confirm('Delete all notifications?')) return;
+      els.notifClearAllBtn.disabled = true;
+      try {
+        await api('/api/notifications', { method: 'DELETE' });
+        state.notifications = [];
+        state.knownNotifIds = new Set();
+        saveReadNotifSet(new Set());
+        updateNotifBadges();
+        renderNotifications();
+        showToast('All notifications deleted.');
+      } catch (err) {
+        showToast(err.message || 'Could not delete notifications.', true);
+      } finally {
+        els.notifClearAllBtn.disabled = false;
+      }
+    });
+  }
+
   els.notifList.addEventListener('click', async (e) => {
+    const delBtn = e.target.closest('button[data-delete-notif-id]');
+    if (delBtn) {
+      const notifId = delBtn.dataset.deleteNotifId;
+      if (!notifId) return;
+      delBtn.disabled = true;
+      try {
+        await api(`/api/notifications/${encodeURIComponent(notifId)}`, { method: 'DELETE' });
+        state.notifications = (state.notifications || []).filter((n) => n.id !== notifId);
+        state.knownNotifIds.delete(notifId);
+        const readSet = getReadNotifSet();
+        if (readSet.delete(notifId)) saveReadNotifSet(readSet);
+        updateNotifBadges();
+        renderNotifications();
+        showToast('Notification deleted.');
+      } catch (err) {
+        delBtn.disabled = false;
+        showToast(err.message || 'Could not delete notification.', true);
+      }
+      return;
+    }
     const btn = e.target.closest('button[data-notif-id]');
     if (!btn) return;
     await handleNotifClick(btn.dataset.notifId);
