@@ -1247,6 +1247,85 @@ test('Password change, recovery keys, and Admin-approved password reset security
     }).then((r) => r.json());
     assert.equal(unsubRes.ok, true);
     assert.equal(unsubRes.removed, true);
+
+    // 7. Voice Call History persistence (start time, end time, and talk duration)
+    const staffNewLoginJson = await staffNewLogin.json();
+    const staffCallHeaders = {
+      Authorization: `Bearer ${staffNewLoginJson.token}`,
+      'Content-Type': 'application/json'
+    };
+
+    const startAnsweredCall = await fetch(`${base}/api/calls/start`, {
+      method: 'POST',
+      headers: pushAuthHeaders,
+      body: JSON.stringify({
+        calleeId: staffId,
+        offer: { type: 'offer', sdp: 'v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n' }
+      })
+    }).then((r) => r.json());
+    assert.equal(startAnsweredCall.ok, true);
+    const call1Id = startAnsweredCall.call.id;
+
+    const answerRes = await fetch(`${base}/api/calls/${call1Id}/answer`, {
+      method: 'POST',
+      headers: staffCallHeaders,
+      body: JSON.stringify({
+        answer: { type: 'answer', sdp: 'v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n' }
+      })
+    });
+    assert.equal(answerRes.status, 200);
+
+    await new Promise((resolve) => setTimeout(resolve, 1150));
+
+    const endCall1 = await fetch(`${base}/api/calls/${call1Id}/end`, {
+      method: 'POST',
+      headers: pushAuthHeaders,
+      body: JSON.stringify({ reason: 'ended' })
+    }).then((r) => r.json());
+    assert.equal(endCall1.ok, true);
+    assert.equal(endCall1.callLog.wasAnswered, true);
+    assert.ok(endCall1.callLog.durationSeconds >= 1);
+
+    // Second call: Staff calls Admin and Admin declines
+    const startDeclinedCall = await fetch(`${base}/api/calls/start`, {
+      method: 'POST',
+      headers: staffCallHeaders,
+      body: JSON.stringify({
+        calleeId: setupRes.user.id,
+        offer: { type: 'offer', sdp: 'v=0\r\no=- 3 3 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n' }
+      })
+    }).then((r) => r.json());
+    assert.equal(startDeclinedCall.ok, true);
+    const call2Id = startDeclinedCall.call.id;
+
+    const declineCall2 = await fetch(`${base}/api/calls/${call2Id}/end`, {
+      method: 'POST',
+      headers: pushAuthHeaders,
+      body: JSON.stringify({ reason: 'declined' })
+    }).then((r) => r.json());
+    assert.equal(declineCall2.ok, true);
+    assert.equal(declineCall2.callLog.wasAnswered, false);
+    assert.equal(declineCall2.callLog.durationSeconds, 0);
+    assert.equal(declineCall2.callLog.endReason, 'declined');
+
+    const adminHistory = await fetch(`${base}/api/calls/history?partnerId=${staffId}`, {
+      headers: pushAuthHeaders
+    }).then((r) => r.json());
+    assert.equal(adminHistory.ok, true);
+    assert.equal(adminHistory.calls.length, 2);
+    assert.equal(adminHistory.calls[0].callId, call2Id);
+    assert.equal(adminHistory.calls[0].wasAnswered, false);
+    assert.ok(adminHistory.calls[0].startedAt && adminHistory.calls[0].endedAt);
+    assert.equal(adminHistory.calls[1].callId, call1Id);
+    assert.equal(adminHistory.calls[1].wasAnswered, true);
+    assert.ok(adminHistory.calls[1].answeredAt && adminHistory.calls[1].endedAt);
+    assert.ok(adminHistory.calls[1].durationSeconds >= 1);
+
+    const staffHistory = await fetch(`${base}/api/calls/history`, {
+      headers: staffCallHeaders
+    }).then((r) => r.json());
+    assert.equal(staffHistory.ok, true);
+    assert.equal(staffHistory.calls.length, 2);
   } finally {
     proc.kill();
     fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -25,6 +25,10 @@
     messageThreads: [],
     activeMessageStaffId: null,
     activeMessages: [],
+    activeThreadCalls: [],
+    callHistory: [],
+    callHistoryFilter: 'all',
+    messagesSubView: 'chats',
     unreadMessages: 0,
     adminUsers: [],
     userFilter: 'all',
@@ -173,9 +177,18 @@
 
     messagesBackBtn: document.getElementById('messages-back-btn'),
     messagesRefreshBtn: document.getElementById('messages-refresh-btn'),
+    messagesTabChats: document.getElementById('messages-tab-chats'),
+    messagesTabCalls: document.getElementById('messages-tab-calls'),
+    callHistoryCount: document.getElementById('call-history-count'),
     messagesPageTitle: document.getElementById('messages-page-title'),
     messagesPageSub: document.getElementById('messages-page-sub'),
     messagesShell: document.getElementById('messages-shell'),
+    messagesCallHistoryPanel: document.getElementById('messages-call-history-panel'),
+    callHistoryFilters: document.getElementById('call-history-filters'),
+    callHistorySearch: document.getElementById('call-history-search'),
+    callHistorySummary: document.getElementById('call-history-summary'),
+    callHistoryList: document.getElementById('call-history-list'),
+    callHistoryEmpty: document.getElementById('call-history-empty'),
     messagesThreadsPane: document.getElementById('messages-threads-pane'),
     messagesSearch: document.getElementById('messages-search'),
     messagesThreadsList: document.getElementById('messages-threads-list'),
@@ -2723,6 +2736,216 @@
     renderQuickChips();
   }
 
+  function formatCallDateTime(ts) {
+    if (!ts) return '—';
+    const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return '—';
+    const dayStr = d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+    const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return `${dayStr}, ${timeStr}`;
+  }
+
+  function formatCallShortTime(ts) {
+    if (!ts) return '—';
+    const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
+  function formatCallDurationHuman(seconds) {
+    const total = Math.max(0, Math.round(Number(seconds) || 0));
+    const hrs = Math.floor(total / 3600);
+    const mins = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    if (hrs > 0) return `${hrs}h ${mins}m ${secs}s`;
+    if (mins > 0) return `${mins}m ${secs}s`;
+    return `${secs}s`;
+  }
+
+  function getCallDisplayMeta(c, myId) {
+    const isOutgoing = String(c.callerId) === String(myId);
+    const partnerId = isOutgoing ? c.calleeId : c.callerId;
+    const partnerName = (isOutgoing ? c.calleeName : c.callerName) || 'Team Member';
+    const partnerDesignation = (isOutgoing ? c.calleeDesignation : c.callerDesignation) || '';
+    const partnerRole = (isOutgoing ? c.calleeRole : c.callerRole) || 'staff';
+    const wasAnswered = Boolean(c.wasAnswered);
+    const reason = c.endReason || 'ended';
+
+    let statusKey = 'ended';
+    let statusLabel = 'Answered';
+    let statusPillClass = 'pill-ok';
+    let icon = isOutgoing ? '📤' : '📥';
+    let dirClass = isOutgoing ? 'outgoing' : 'incoming';
+
+    if (wasAnswered) {
+      statusKey = 'answered';
+      statusLabel = 'Answered';
+      statusPillClass = 'pill-ok';
+    } else if (reason === 'declined') {
+      statusKey = 'declined';
+      statusLabel = 'Declined';
+      statusPillClass = 'pill-warn';
+      icon = '✕';
+      dirClass = 'declined';
+    } else {
+      statusKey = 'missed';
+      statusLabel = isOutgoing ? 'No Answer' : 'Missed';
+      statusPillClass = 'pill-bad';
+      icon = '📵';
+      dirClass = 'missed';
+    }
+
+    const titleText = isOutgoing ? `Outgoing Call` : `Incoming Call`;
+    const durationText = wasAnswered
+      ? formatCallDurationHuman(c.durationSeconds)
+      : `0s (${statusLabel})`;
+
+    return {
+      isOutgoing,
+      partnerId,
+      partnerName,
+      partnerDesignation,
+      partnerRole,
+      wasAnswered,
+      reason,
+      statusKey,
+      statusLabel,
+      statusPillClass,
+      icon,
+      dirClass,
+      titleText,
+      durationText
+    };
+  }
+
+  function switchMessagesSubView(subView = 'chats') {
+    const next = subView === 'calls' ? 'calls' : 'chats';
+    state.messagesSubView = next;
+    if (els.messagesShell) {
+      els.messagesShell.classList.toggle('hidden', next !== 'chats');
+    }
+    if (els.messagesCallHistoryPanel) {
+      els.messagesCallHistoryPanel.classList.toggle('hidden', next !== 'calls');
+    }
+    if (els.messagesTabChats) {
+      els.messagesTabChats.classList.toggle('active', next === 'chats');
+      els.messagesTabChats.setAttribute('aria-selected', next === 'chats' ? 'true' : 'false');
+    }
+    if (els.messagesTabCalls) {
+      els.messagesTabCalls.classList.toggle('active', next === 'calls');
+      els.messagesTabCalls.setAttribute('aria-selected', next === 'calls' ? 'true' : 'false');
+    }
+    if (next === 'calls') {
+      loadCallHistory(false);
+    }
+  }
+
+  function renderCallHistory() {
+    if (!els.callHistoryList || !els.callHistoryEmpty) return;
+    const allCalls = state.callHistory || [];
+    if (els.callHistoryCount) {
+      els.callHistoryCount.textContent = String(allCalls.length);
+      els.callHistoryCount.classList.toggle('hidden', allCalls.length === 0);
+    }
+
+    const myId = state.user ? state.user.id : '';
+    const filter = state.callHistoryFilter || 'all';
+    const q = (els.callHistorySearch ? els.callHistorySearch.value : '').trim().toLowerCase();
+
+    const filtered = allCalls.filter((c) => {
+      const meta = getCallDisplayMeta(c, myId);
+      if (filter === 'answered' && !meta.wasAnswered) return false;
+      if (filter === 'missed' && meta.statusKey !== 'missed') return false;
+      if (filter === 'declined' && meta.statusKey !== 'declined') return false;
+      if (q) {
+        const hay = `${meta.partnerName} ${meta.partnerDesignation} ${meta.statusLabel} ${meta.titleText}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (els.callHistorySummary) {
+      const answeredCalls = allCalls.filter((c) => Boolean(c.wasAnswered));
+      const totalTalkSec = answeredCalls.reduce((sum, c) => sum + (Number(c.durationSeconds) || 0), 0);
+      els.callHistorySummary.textContent = `${allCalls.length} total call${allCalls.length === 1 ? '' : 's'} · ${answeredCalls.length} answered · Total talk time: ${formatCallDurationHuman(totalTalkSec)}`;
+    }
+
+    if (filtered.length === 0) {
+      els.callHistoryList.classList.add('hidden');
+      els.callHistoryEmpty.classList.remove('hidden');
+      els.callHistoryList.innerHTML = '';
+      return;
+    }
+
+    els.callHistoryList.classList.remove('hidden');
+    els.callHistoryEmpty.classList.add('hidden');
+
+    const rowsHtml = filtered
+      .map((c) => {
+        const meta = getCallDisplayMeta(c, myId);
+        const threadMatch = (state.messageThreads || []).find((t) => (t.partnerId || t.staffId) === meta.partnerId);
+        const canCallBack = Boolean(threadMatch && threadMatch.canSend !== false);
+        const roleSub = meta.partnerDesignation
+          ? `${meta.partnerRole === 'admin' ? 'Admin' : 'Staff'} · ${meta.partnerDesignation}`
+          : meta.partnerRole === 'admin'
+            ? 'Portal Admin'
+            : 'Staff Member';
+        return `
+          <tr>
+            <td>
+              <div class="call-history-person">
+                <span class="call-dir-icon ${escapeHtml(meta.dirClass)}" title="${escapeHtml(meta.titleText)}">${meta.icon}</span>
+                <div>
+                  <div class="call-person-name">${escapeHtml(meta.partnerName)}</div>
+                  <div class="call-person-sub">${escapeHtml(meta.titleText)} · ${escapeHtml(roleSub)}</div>
+                </div>
+              </div>
+            </td>
+            <td><span class="pill ${escapeHtml(meta.statusPillClass)}">${escapeHtml(meta.statusLabel)}</span></td>
+            <td>${escapeHtml(formatCallDateTime(c.startedAt))}</td>
+            <td>${escapeHtml(formatCallDateTime(c.endedAt))}</td>
+            <td class="call-duration-cell ${meta.wasAnswered ? '' : 'muted'}">${escapeHtml(meta.durationText)}</td>
+            <td>
+              <div class="call-history-actions">
+                <button type="button" class="btn btn-sm btn-secondary" data-call-open-chat="${escapeHtml(meta.partnerId)}">💬 Chat</button>
+                ${canCallBack ? `<button type="button" class="btn btn-sm chat-call-btn" data-call-back-id="${escapeHtml(meta.partnerId)}">📞 Call</button>` : ''}
+              </div>
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    els.callHistoryList.innerHTML = `
+      <table class="call-history-table">
+        <thead>
+          <tr>
+            <th>Contact &amp; Direction</th>
+            <th>Status</th>
+            <th>Call Started</th>
+            <th>Call Ended</th>
+            <th>Talk Duration</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    `;
+  }
+
+  async function loadCallHistory(silent = true) {
+    if (!state.token) return;
+    try {
+      const res = await api('/api/calls/history');
+      state.callHistory = res.calls || [];
+      renderCallHistory();
+    } catch (err) {
+      if (!silent && err.message !== 'Authentication required') {
+        showToast(err.message || 'Could not load call history.', true);
+      }
+    }
+  }
+
   function formatChatDay(ts) {
     if (!ts) return '';
     const d = new Date(ts);
@@ -2736,9 +2959,10 @@
 
   function renderChatMessages() {
     const msgs = state.activeMessages || [];
+    const calls = state.activeThreadCalls || [];
     const myId = state.user ? state.user.id : '';
 
-    if (msgs.length === 0) {
+    if (msgs.length === 0 && calls.length === 0) {
       els.chatThreadBody.classList.add('hidden');
       els.chatEmpty.classList.remove('hidden');
       els.chatThreadBody.innerHTML = '';
@@ -2748,9 +2972,49 @@
     els.chatThreadBody.classList.remove('hidden');
     els.chatEmpty.classList.add('hidden');
 
+    const timeline = [
+      ...msgs.map((m) => ({
+        kind: 'msg',
+        ts: new Date(m.createdAt || 0).getTime(),
+        data: m
+      })),
+      ...calls.map((c) => ({
+        kind: 'call',
+        ts: new Date(c.startedAt || 0).getTime(),
+        data: c
+      }))
+    ].sort((a, b) => a.ts - b.ts);
+
     let lastDay = '';
     const htmlParts = [];
-    for (const m of msgs) {
+    for (const entry of timeline) {
+      if (entry.kind === 'call') {
+        const c = entry.data;
+        const dayLabel = formatChatDay(c.startedAt);
+        if (dayLabel && dayLabel !== lastDay) {
+          lastDay = dayLabel;
+          htmlParts.push(`<div class="chat-date-divider">${escapeHtml(dayLabel)}</div>`);
+        }
+        const meta = getCallDisplayMeta(c, myId);
+        htmlParts.push(`
+          <div class="chat-call-event-card ${escapeHtml(meta.dirClass)}">
+            <div class="chat-call-event-top">
+              <span>${meta.icon} ${escapeHtml(meta.titleText)}</span>
+              <span class="pill ${escapeHtml(meta.statusPillClass)}">${escapeHtml(meta.statusLabel)}</span>
+            </div>
+            <div class="chat-call-event-times">
+              <span><strong>Started:</strong> ${escapeHtml(formatCallShortTime(c.startedAt))}</span>
+              <span><strong>Ended:</strong> ${escapeHtml(formatCallShortTime(c.endedAt))}</span>
+            </div>
+            <div class="chat-call-event-duration">
+              ⏱ Talk Duration: ${escapeHtml(meta.durationText)}
+            </div>
+          </div>
+        `);
+        continue;
+      }
+
+      const m = entry.data;
       const dayLabel = formatChatDay(m.createdAt);
       if (dayLabel && dayLabel !== lastDay) {
         lastDay = dayLabel;
@@ -2799,16 +3063,23 @@
   async function loadActiveThreadMessages(silent = false) {
     if (!state.activeMessageStaffId) {
       state.activeMessages = [];
+      state.activeThreadCalls = [];
       renderChatThreadHeader();
       renderChatMessages();
       return;
     }
     try {
-      const res = await api(`/api/messages/thread/${encodeURIComponent(state.activeMessageStaffId)}`);
+      const pid = encodeURIComponent(state.activeMessageStaffId);
+      const [res, callRes] = await Promise.all([
+        api(`/api/messages/thread/${pid}`),
+        api(`/api/calls/history?partnerId=${pid}`).catch(() => ({ calls: [] }))
+      ]);
       const nextMsgs = res.messages || [];
-      const prevSig = (state.activeMessages || []).map((m) => `${m.id}:${Boolean(m.readByRecipient)}`).join('|');
-      const nextSig = nextMsgs.map((m) => `${m.id}:${Boolean(m.readByRecipient)}`).join('|');
+      const nextCalls = (callRes && callRes.calls) || [];
+      const prevSig = `${(state.activeMessages || []).map((m) => `${m.id}:${Boolean(m.readByRecipient)}`).join('|')}#${(state.activeThreadCalls || []).map((c) => `${c.id}:${c.endedAt}`).join('|')}`;
+      const nextSig = `${nextMsgs.map((m) => `${m.id}:${Boolean(m.readByRecipient)}`).join('|')}#${nextCalls.map((c) => `${c.id}:${c.endedAt}`).join('|')}`;
       state.activeMessages = nextMsgs;
+      state.activeThreadCalls = nextCalls;
       renderChatThreadHeader();
       if (!silent || prevSig !== nextSig) {
         renderChatMessages();
@@ -2827,7 +3098,9 @@
     els.messagesPageSub.textContent = 'Chat directly with Admin or other Staff members.';
 
     switchView('messages', options);
-    await loadMessageSummary(true);
+    switchMessagesSubView(options.tab === 'calls' ? 'calls' : 'chats');
+    await Promise.all([loadMessageSummary(true), loadCallHistory(true)]);
+    renderCallHistory();
 
     if (targetPartnerId && state.messageThreads.some((t) => (t.partnerId || t.staffId) === targetPartnerId)) {
       state.activeMessageStaffId = targetPartnerId;
@@ -3423,6 +3696,10 @@
     state.messageThreads = [];
     state.activeMessageStaffId = null;
     state.activeMessages = [];
+    state.activeThreadCalls = [];
+    state.callHistory = [];
+    state.callHistoryFilter = 'all';
+    state.messagesSubView = 'chats';
     state.unreadMessages = 0;
     updateMessageBadges();
     state.adminUsers = [];
@@ -3618,7 +3895,7 @@
         state.activeMessageStaffId = first ? first.partnerId || first.staffId : null;
       }
       renderMessageThreads();
-      await loadActiveThreadMessages(false);
+      await Promise.all([loadActiveThreadMessages(false), loadCallHistory(true)]);
       showToast('Messages refreshed.');
     } catch (err) {
       if (err.message !== 'Authentication required') {
@@ -3629,6 +3906,50 @@
       els.messagesRefreshBtn.textContent = prevText || '↻ Refresh';
     }
   });
+  if (els.messagesTabChats) {
+    els.messagesTabChats.addEventListener('click', () => switchMessagesSubView('chats'));
+  }
+  if (els.messagesTabCalls) {
+    els.messagesTabCalls.addEventListener('click', () => switchMessagesSubView('calls'));
+  }
+  if (els.callHistoryFilters) {
+    els.callHistoryFilters.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-call-filter]');
+      if (!btn) return;
+      state.callHistoryFilter = btn.dataset.callFilter || 'all';
+      els.callHistoryFilters.querySelectorAll('.filter-chip').forEach((chip) => {
+        chip.classList.toggle('active', chip === btn);
+      });
+      renderCallHistory();
+    });
+  }
+  if (els.callHistorySearch) {
+    els.callHistorySearch.addEventListener('input', renderCallHistory);
+  }
+  if (els.callHistoryList) {
+    els.callHistoryList.addEventListener('click', async (e) => {
+      const chatBtn = e.target.closest('button[data-call-open-chat]');
+      if (chatBtn) {
+        const pid = chatBtn.dataset.callOpenChat;
+        if (pid) {
+          switchMessagesSubView('chats');
+          state.activeMessageStaffId = pid;
+          renderMessageThreads();
+          await loadActiveThreadMessages();
+        }
+        return;
+      }
+      const callBtn = e.target.closest('button[data-call-back-id]');
+      if (callBtn) {
+        const pid = callBtn.dataset.callBackId;
+        if (pid) {
+          state.activeMessageStaffId = pid;
+          renderMessageThreads();
+          await startVoiceCall();
+        }
+      }
+    });
+  }
   els.messagesSearch.addEventListener('input', renderMessageThreads);
   els.messagesThreadsList.addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-thread-staff-id]');
@@ -4189,6 +4510,10 @@
         method: 'POST',
         body: JSON.stringify({ reason })
       }).catch(() => { });
+      loadCallHistory(true);
+      if (els.viewMessages && !els.viewMessages.classList.contains('hidden') && state.activeMessageStaffId) {
+        loadActiveThreadMessages(true);
+      }
     }
   }
 
@@ -4205,7 +4530,8 @@
       }
 
       if (call.status === 'ended') {
-        if (!callSession.handledEndedIds.has(call.id)) {
+        const isNewlyEnded = !callSession.handledEndedIds.has(call.id);
+        if (isNewlyEnded) {
           callSession.handledEndedIds.add(call.id);
           if (callSession.callId === call.id) {
             const msg =
@@ -4215,6 +4541,10 @@
                   ? 'Call was not answered.'
                   : 'Call ended.';
             showToast(msg);
+          }
+          loadCallHistory(true);
+          if (els.viewMessages && !els.viewMessages.classList.contains('hidden') && state.activeMessageStaffId) {
+            loadActiveThreadMessages(true);
           }
         }
         if (callSession.callId === call.id) {

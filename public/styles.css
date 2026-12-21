@@ -3381,3 +3381,190 @@ textarea.field-control {
     grid-template-columns: 1fr;
   }
 }
+
+/* Call History & In-Thread Call Event Cards */
+.chat-mode-tabs {
+  display: inline-flex;
+  align-items: center;
+  background: #e2e8f0;
+  padding: 3px;
+  border-radius: 10px;
+  gap: 3px;
+}
+.chat-mode-tab {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.chat-mode-tab.active {
+  background: #ffffff;
+  color: var(--primary);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+}
+.call-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #14488a;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.call-history-panel {
+  padding: 18px;
+  border-radius: 16px;
+}
+.call-history-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-bottom: 10px;
+}
+.call-history-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.call-history-search-wrap {
+  min-width: 220px;
+  flex: 0 1 280px;
+}
+.call-history-search-wrap .search-input {
+  width: 100%;
+}
+.call-history-summary {
+  font-size: 0.82rem;
+  margin-bottom: 12px;
+}
+.call-history-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.call-history-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 680px;
+  font-size: 0.86rem;
+}
+.call-history-table th,
+.call-history-table td {
+  padding: 11px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.call-history-table th {
+  background: var(--surface-soft);
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-weight: 800;
+}
+.call-history-table tr:last-child td {
+  border-bottom: none;
+}
+.call-history-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.call-dir-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9rem;
+  flex: 0 0 auto;
+  background: #e0f2fe;
+}
+.call-dir-icon.missed {
+  background: #fee2e2;
+}
+.call-dir-icon.declined {
+  background: #fef3c7;
+}
+.call-dir-icon.outgoing {
+  background: #e6f4ea;
+}
+.call-person-name {
+  font-weight: 700;
+  color: var(--text);
+}
+.call-person-sub {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.call-duration-cell {
+  font-weight: 800;
+  color: #0d2b54;
+  font-variant-numeric: tabular-nums;
+}
+.call-duration-cell.muted {
+  font-weight: 600;
+  color: var(--muted);
+}
+.call-history-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.chat-call-event-card {
+  align-self: center;
+  width: min(100%, 420px);
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-left: 4px solid #137333;
+  border-radius: 12px;
+  padding: 10px 14px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  display: grid;
+  gap: 4px;
+}
+.chat-call-event-card.missed,
+.chat-call-event-card.declined {
+  border-left-color: #dc2626;
+}
+.chat-call-event-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text);
+}
+.chat-call-event-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.chat-call-event-duration {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #14488a;
+}
+.chat-call-event-card.missed .chat-call-event-duration,
+.chat-call-event-card.declined .chat-call-event-duration {
+  color: #b91c1c;
+}

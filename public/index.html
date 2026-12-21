@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=31" />
+  <link rel="stylesheet" href="/styles.css?v=32" />
 </head>
 
 <body>
@@ -535,6 +535,26 @@
               </table>
             </div>
           </div>
+
+          <div id="messages-call-history-panel" class="panel call-history-panel hidden">
+            <div class="call-history-toolbar">
+              <div class="call-history-filters" id="call-history-filters" role="group" aria-label="Filter calls">
+                <button type="button" class="filter-chip active" data-call-filter="all">All Calls</button>
+                <button type="button" class="filter-chip" data-call-filter="answered">Answered</button>
+                <button type="button" class="filter-chip" data-call-filter="missed">Missed</button>
+                <button type="button" class="filter-chip" data-call-filter="declined">Declined</button>
+              </div>
+              <div class="call-history-search-wrap">
+                <input id="call-history-search" type="search" class="search-input" placeholder="Search caller or recipient..." />
+              </div>
+            </div>
+            <div id="call-history-summary" class="call-history-summary muted"></div>
+            <div id="call-history-list" class="call-history-table-wrap"></div>
+            <div id="call-history-empty" class="empty-state hidden" style="padding: 36px 16px;">
+              <p><strong>No Call History Yet</strong></p>
+              <p class="muted">Voice calls you make or receive will appear here with start time, end time, and talk duration.</p>
+            </div>
+          </div>
         </section>
 
         <!-- VIEW 0: CONTRACTS DIRECTORY -->
@@ -555,6 +575,26 @@
             <div id="contracts-empty" class="empty-state hidden"></div>
 
             <div id="contracts-grid" class="contracts-grid"></div>
+          </div>
+
+          <div id="messages-call-history-panel" class="panel call-history-panel hidden">
+            <div class="call-history-toolbar">
+              <div class="call-history-filters" id="call-history-filters" role="group" aria-label="Filter calls">
+                <button type="button" class="filter-chip active" data-call-filter="all">All Calls</button>
+                <button type="button" class="filter-chip" data-call-filter="answered">Answered</button>
+                <button type="button" class="filter-chip" data-call-filter="missed">Missed</button>
+                <button type="button" class="filter-chip" data-call-filter="declined">Declined</button>
+              </div>
+              <div class="call-history-search-wrap">
+                <input id="call-history-search" type="search" class="search-input" placeholder="Search caller or recipient..." />
+              </div>
+            </div>
+            <div id="call-history-summary" class="call-history-summary muted"></div>
+            <div id="call-history-list" class="call-history-table-wrap"></div>
+            <div id="call-history-empty" class="empty-state hidden" style="padding: 36px 16px;">
+              <p><strong>No Call History Yet</strong></p>
+              <p class="muted">Voice calls you make or receive will appear here with start time, end time, and talk duration.</p>
+            </div>
           </div>
         </section>
 
@@ -611,6 +651,26 @@
               </table>
             </div>
           </div>
+
+          <div id="messages-call-history-panel" class="panel call-history-panel hidden">
+            <div class="call-history-toolbar">
+              <div class="call-history-filters" id="call-history-filters" role="group" aria-label="Filter calls">
+                <button type="button" class="filter-chip active" data-call-filter="all">All Calls</button>
+                <button type="button" class="filter-chip" data-call-filter="answered">Answered</button>
+                <button type="button" class="filter-chip" data-call-filter="missed">Missed</button>
+                <button type="button" class="filter-chip" data-call-filter="declined">Declined</button>
+              </div>
+              <div class="call-history-search-wrap">
+                <input id="call-history-search" type="search" class="search-input" placeholder="Search caller or recipient..." />
+              </div>
+            </div>
+            <div id="call-history-summary" class="call-history-summary muted"></div>
+            <div id="call-history-list" class="call-history-table-wrap"></div>
+            <div id="call-history-empty" class="empty-state hidden" style="padding: 36px 16px;">
+              <p><strong>No Call History Yet</strong></p>
+              <p class="muted">Voice calls you make or receive will appear here with start time, end time, and talk duration.</p>
+            </div>
+          </div>
         </section>
 
         <!-- VIEW 2: 7-SECTION DATA ENTRY FORM -->
@@ -648,6 +708,26 @@
                   </div>
                 </div>
               </form>
+            </div>
+          </div>
+
+          <div id="messages-call-history-panel" class="panel call-history-panel hidden">
+            <div class="call-history-toolbar">
+              <div class="call-history-filters" id="call-history-filters" role="group" aria-label="Filter calls">
+                <button type="button" class="filter-chip active" data-call-filter="all">All Calls</button>
+                <button type="button" class="filter-chip" data-call-filter="answered">Answered</button>
+                <button type="button" class="filter-chip" data-call-filter="missed">Missed</button>
+                <button type="button" class="filter-chip" data-call-filter="declined">Declined</button>
+              </div>
+              <div class="call-history-search-wrap">
+                <input id="call-history-search" type="search" class="search-input" placeholder="Search caller or recipient..." />
+              </div>
+            </div>
+            <div id="call-history-summary" class="call-history-summary muted"></div>
+            <div id="call-history-list" class="call-history-table-wrap"></div>
+            <div id="call-history-empty" class="empty-state hidden" style="padding: 36px 16px;">
+              <p><strong>No Call History Yet</strong></p>
+              <p class="muted">Voice calls you make or receive will appear here with start time, end time, and talk duration.</p>
             </div>
           </div>
         </section>
@@ -737,6 +817,26 @@
 
             <div id="users-empty" class="empty-state hidden">
               <p>No user accounts found for this filter.</p>
+            </div>
+          </div>
+
+          <div id="messages-call-history-panel" class="panel call-history-panel hidden">
+            <div class="call-history-toolbar">
+              <div class="call-history-filters" id="call-history-filters" role="group" aria-label="Filter calls">
+                <button type="button" class="filter-chip active" data-call-filter="all">All Calls</button>
+                <button type="button" class="filter-chip" data-call-filter="answered">Answered</button>
+                <button type="button" class="filter-chip" data-call-filter="missed">Missed</button>
+                <button type="button" class="filter-chip" data-call-filter="declined">Declined</button>
+              </div>
+              <div class="call-history-search-wrap">
+                <input id="call-history-search" type="search" class="search-input" placeholder="Search caller or recipient..." />
+              </div>
+            </div>
+            <div id="call-history-summary" class="call-history-summary muted"></div>
+            <div id="call-history-list" class="call-history-table-wrap"></div>
+            <div id="call-history-empty" class="empty-state hidden" style="padding: 36px 16px;">
+              <p><strong>No Call History Yet</strong></p>
+              <p class="muted">Voice calls you make or receive will appear here with start time, end time, and talk duration.</p>
             </div>
           </div>
         </section>
@@ -860,6 +960,26 @@
               </div>
             </div>
           </div>
+
+          <div id="messages-call-history-panel" class="panel call-history-panel hidden">
+            <div class="call-history-toolbar">
+              <div class="call-history-filters" id="call-history-filters" role="group" aria-label="Filter calls">
+                <button type="button" class="filter-chip active" data-call-filter="all">All Calls</button>
+                <button type="button" class="filter-chip" data-call-filter="answered">Answered</button>
+                <button type="button" class="filter-chip" data-call-filter="missed">Missed</button>
+                <button type="button" class="filter-chip" data-call-filter="declined">Declined</button>
+              </div>
+              <div class="call-history-search-wrap">
+                <input id="call-history-search" type="search" class="search-input" placeholder="Search caller or recipient..." />
+              </div>
+            </div>
+            <div id="call-history-summary" class="call-history-summary muted"></div>
+            <div id="call-history-list" class="call-history-table-wrap"></div>
+            <div id="call-history-empty" class="empty-state hidden" style="padding: 36px 16px;">
+              <p><strong>No Call History Yet</strong></p>
+              <p class="muted">Voice calls you make or receive will appear here with start time, end time, and talk duration.</p>
+            </div>
+          </div>
         </section>
 
         <!-- VIEW 7: STAFF <-> ADMIN MESSAGES -->
@@ -873,6 +993,10 @@
               </div>
             </div>
             <div class="chat-view-bar-right">
+              <div class="chat-mode-tabs" role="tablist" aria-label="Messages view mode">
+                <button id="messages-tab-chats" type="button" class="chat-mode-tab active" role="tab" aria-selected="true">💬 Chats</button>
+                <button id="messages-tab-calls" type="button" class="chat-mode-tab" role="tab" aria-selected="false">📞 Call History <span id="call-history-count" class="call-tab-badge hidden">0</span></button>
+              </div>
               <button id="messages-device-notif-btn" type="button" class="btn btn-sm btn-secondary hidden" title="Turn on Windows/device alerts">📲 Enable Alerts</button>
               <button id="messages-refresh-btn" type="button" class="btn btn-sm btn-secondary">↻ Refresh</button>
             </div>
@@ -950,6 +1074,26 @@
                 <input id="chat-input" type="text" maxlength="2000" placeholder="Type a message..." autocomplete="off" />
                 <button id="chat-send-btn" type="submit" class="btn btn-primary chat-send-btn">Send ➤</button>
               </form>
+            </div>
+          </div>
+
+          <div id="messages-call-history-panel" class="panel call-history-panel hidden">
+            <div class="call-history-toolbar">
+              <div class="call-history-filters" id="call-history-filters" role="group" aria-label="Filter calls">
+                <button type="button" class="filter-chip active" data-call-filter="all">All Calls</button>
+                <button type="button" class="filter-chip" data-call-filter="answered">Answered</button>
+                <button type="button" class="filter-chip" data-call-filter="missed">Missed</button>
+                <button type="button" class="filter-chip" data-call-filter="declined">Declined</button>
+              </div>
+              <div class="call-history-search-wrap">
+                <input id="call-history-search" type="search" class="search-input" placeholder="Search caller or recipient..." />
+              </div>
+            </div>
+            <div id="call-history-summary" class="call-history-summary muted"></div>
+            <div id="call-history-list" class="call-history-table-wrap"></div>
+            <div id="call-history-empty" class="empty-state hidden" style="padding: 36px 16px;">
+              <p><strong>No Call History Yet</strong></p>
+              <p class="muted">Voice calls you make or receive will appear here with start time, end time, and talk duration.</p>
             </div>
           </div>
         </section>
@@ -1113,7 +1257,7 @@
   </div>
 
   <script src="/l1-schema.js?v=4"></script>
-  <script src="/app.js?v=32"></script>
+  <script src="/app.js?v=33"></script>
 </body>
 
 </html>

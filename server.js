@@ -101,6 +101,32 @@ function invalidateUserSessions(userId, exceptToken = '') {
   }
 }
 
+async function persistCallHistory(call) {
+  if (!call || call._persisted) return null;
+  call._persisted = true;
+  try {
+    return await storage.saveCallLog({
+      callId: call.id,
+      callerId: call.caller && call.caller.id,
+      callerName: call.caller && call.caller.fullName,
+      callerDesignation: call.caller && call.caller.designation,
+      callerRole: call.caller && call.caller.role,
+      calleeId: call.callee && call.callee.id,
+      calleeName: call.callee && call.callee.fullName,
+      calleeDesignation: call.callee && call.callee.designation,
+      calleeRole: call.callee && call.callee.role,
+      endReason: call.endReason || 'ended',
+      startedAt: call.createdAt || Date.now(),
+      answeredAt: call.answeredAt || null,
+      endedAt: call.endedAt || Date.now()
+    });
+  } catch (err) {
+    call._persisted = false;
+    console.error('Failed to persist call history:', err.message);
+    return null;
+  }
+}
+
 function pruneCalls() {
   const now = Date.now();
   for (const [id, call] of activeCalls.entries()) {
@@ -112,6 +138,7 @@ function pruneCalls() {
       call.status = 'ended';
       call.endReason = 'missed';
       call.endedAt = now;
+      persistCallHistory(call);
     }
     if (call.status === 'ended' && call.endedAt && now - call.endedAt > 60000) {
       activeCalls.delete(id);
@@ -128,6 +155,7 @@ function endCallsForUser(userId, reason = 'ended') {
       call.status = 'ended';
       call.endReason = reason;
       call.endedAt = now;
+      persistCallHistory(call);
     }
   }
 }
@@ -955,6 +983,20 @@ app.delete('/api/messages/:messageId', requireAuth, async (req, res, next) => {
   }
 });
 
+app.get('/api/calls/history', requireAuth, async (req, res, next) => {
+  try {
+    const partnerId = String((req.query && req.query.partnerId) || '').trim();
+    const calls = await storage.listCallHistory({
+      currentUser: req.user,
+      partnerId,
+      limit: 200
+    });
+    return res.json({ ok: true, calls });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 // WebRTC Voice Call Signaling (respects chat permissions)
 app.get('/api/calls/poll', requireAuth, (req, res) => {
   pruneCalls();
@@ -1087,7 +1129,7 @@ app.post('/api/calls/:callId/candidate', requireAuth, (req, res) => {
   return res.json({ ok: true });
 });
 
-app.post('/api/calls/:callId/end', requireAuth, (req, res) => {
+app.post('/api/calls/:callId/end', requireAuth, async (req, res) => {
   pruneCalls();
   const call = activeCalls.get(req.params.callId);
   if (!call) {
@@ -1103,7 +1145,8 @@ app.post('/api/calls/:callId/end', requireAuth, (req, res) => {
     call.endReason = ['declined', 'missed', 'busy', 'ended'].includes(reason) ? reason : 'ended';
     call.endedAt = Date.now();
   }
-  return res.json({ ok: true, call: sanitizeCallForUser(call, uid) });
+  const savedCall = await persistCallHistory(call);
+  return res.json({ ok: true, call: sanitizeCallForUser(call, uid), callLog: savedCall });
 });
 
 // CIDA Profile Lookup (Auto-fill non-changing company details across contracts)
