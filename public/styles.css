@@ -2242,8 +2242,29 @@ textarea.field-control {
   color: #64748b;
 }
 .date-control {
-  max-width: 260px;
+  max-width: 190px;
+  font-variant-numeric: tabular-nums;
+}
+.date-picker-wrap {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
   cursor: pointer;
+  white-space: nowrap;
+}
+.date-native-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  border: 0;
+  margin: 0;
+  padding: 0;
 }
 .date-clear-btn {
   flex: 0 0 auto;

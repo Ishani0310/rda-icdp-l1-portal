@@ -62,8 +62,11 @@ test('L1Schema.normalizeDateInput and evaluateFieldStatus handle ISO, slash, dot
   assert.equal(L1Schema.normalizeDateInput('2026-12-31'), '2026-12-31');
   assert.equal(L1Schema.normalizeDateInput('31/12/2026'), '2026-12-31');
   assert.equal(L1Schema.normalizeDateInput('05.03.2027'), '2027-03-05');
+  assert.equal(L1Schema.normalizeDateInput('21-12-2026'), '2026-12-21');
   assert.equal(L1Schema.normalizeDateInput('2026-12-31T10:20:00.000Z'), '2026-12-31');
   assert.equal(L1Schema.normalizeDateInput('150 days'), '');
+  assert.equal(L1Schema.formatDateDMY('2026-06-30'), '30-06-2026');
+  assert.equal(L1Schema.formatDateDMY('05/03/2027'), '05-03-2027');
 
   const dateFields = L1Schema.CONFIG_FIELDS.filter((f) => f.type === 'date').map((f) => f.key);
   assert.deepEqual(dateFields, ['bidSecurityValidity', 'bidValidityPeriod']);
@@ -74,6 +77,7 @@ test('L1Schema.normalizeDateInput and evaluateFieldStatus handle ISO, slash, dot
 
   const bidSecField = L1Schema.SECTIONS[1].fields.find((f) => f.key === 'bidSecurityValidity');
   const cfg = { requirements: { bidSecurityValidity: '2026-06-30' } };
+  assert.equal(L1Schema.getFieldRequirementDisplay(bidSecField, cfg), '30-06-2026');
   assert.equal(L1Schema.evaluateFieldStatus(bidSecField, '2026-07-15', cfg), 'pass');
   assert.equal(L1Schema.evaluateFieldStatus(bidSecField, '2026-06-30', cfg), 'pass');
   assert.equal(L1Schema.evaluateFieldStatus(bidSecField, '2026-06-01', cfg), 'warn');

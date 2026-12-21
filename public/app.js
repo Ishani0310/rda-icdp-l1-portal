@@ -7,6 +7,7 @@
     computeDerivedFields,
     evaluateFieldStatus,
     normalizeDateInput,
+    formatDateDMY,
     toNum
   } = window.L1Schema;
 
@@ -370,6 +371,16 @@
       minimumFractionDigits: decimals,
       maximumFractionDigits: decimals
     });
+  }
+
+  function formatLocalDateDMY(ts) {
+    if (!ts) return '—';
+    const d = ts instanceof Date ? ts : new Date(ts);
+    if (Number.isNaN(d.getTime())) return '—';
+    const day = String(d.getDate()).padStart(2, '0');
+    const mon = String(d.getMonth() + 1).padStart(2, '0');
+    const yr = d.getFullYear();
+    return `${day}-${mon}-${yr}`;
   }
 
   function escapeHtml(str) {
@@ -1248,8 +1259,10 @@
         `;
       } else if (field.type === 'date') {
         const dateVal = normalizeDateInput(rawVal);
+        const dmyVal = formatDateDMY(rawVal);
         inputHtml = `
-          <input type="date" class="field-control date-control" data-field-key="${escapeHtml(field.key)}" value="${escapeHtml(dateVal)}" ${field.required ? 'required' : ''} />
+          <input type="text" class="field-control date-control" data-field-key="${escapeHtml(field.key)}" data-date-field="1" value="${escapeHtml(dmyVal)}" placeholder="DD-MM-YYYY" autocomplete="off" ${field.required ? 'required' : ''} />
+          <label class="btn btn-sm btn-secondary date-picker-wrap" title="Pick date from calendar">📅<input type="date" class="date-native-overlay" data-date-picker-for="${escapeHtml(field.key)}" value="${escapeHtml(dateVal)}" tabindex="-1" /></label>
           <button type="button" class="btn btn-sm btn-secondary date-clear-btn" data-clear-date-key="${escapeHtml(field.key)}" title="Clear date">Clear</button>
         `;
       } else if (field.key === 'cidaRegNo' && !state.editingId) {
@@ -1273,8 +1286,14 @@
         field.type === 'number'
           ? `<div class="formatted-preview" data-preview-for="${escapeHtml(field.key)}">${toNum(rawVal) !== null ? `Formatted: ${formatNumber(rawVal)} ${escapeHtml(field.unit || '')}` : ''
           }</div>`
-          : field.type === 'date' && rawVal && !normalizeDateInput(rawVal)
-            ? `<div class="formatted-preview">Previous value: "${escapeHtml(String(rawVal))}" — select a date above to update.</div>`
+          : field.type === 'date'
+            ? `<div class="formatted-preview" data-preview-for="${escapeHtml(field.key)}">${
+                rawVal && !normalizeDateInput(rawVal)
+                  ? `Previous value: "${escapeHtml(String(rawVal))}" — enter DD-MM-YYYY or pick from calendar.`
+                  : formatDateDMY(rawVal)
+                    ? `Format (DD-MM-YYYY): ${escapeHtml(formatDateDMY(rawVal))}`
+                    : 'Format: DD-MM-YYYY (e.g. 21-12-2026)'
+              }</div>`
             : field.formulaText
               ? `<div class="formatted-preview">Formula: ${escapeHtml(field.formulaText)}</div>`
               : field.hint
@@ -1349,6 +1368,20 @@
         const prev = els.formFieldsContainer.querySelector(`[data-preview-for="${field.key}"]`);
         if (prev) {
           prev.textContent = toNum(val) !== null ? `Formatted: ${formatNumber(val)} ${field.unit || ''}` : '';
+        }
+      }
+
+      if (field.type === 'date') {
+        const prev = els.formFieldsContainer.querySelector(`[data-preview-for="${field.key}"]`);
+        if (prev) {
+          const dmy = formatDateDMY(val);
+          if (dmy) {
+            prev.textContent = `Format (DD-MM-YYYY): ${dmy}`;
+          } else if (val && String(val).trim()) {
+            prev.textContent = 'Enter valid DD-MM-YYYY (e.g. 21-12-2026) or pick from calendar.';
+          } else {
+            prev.textContent = 'Format: DD-MM-YYYY (e.g. 21-12-2026)';
+          }
         }
       }
 
@@ -1452,6 +1485,8 @@
           if (val !== null && val !== undefined && val !== '') {
             if (f.type === 'number' || (f.type === 'computed' && !f.isInteger)) {
               display = f.isPercent ? `${formatNumber(val)}%` : formatNumber(val);
+            } else if (f.type === 'date') {
+              display = formatDateDMY(val) || String(val);
             } else {
               display = String(val);
             }
@@ -1559,9 +1594,11 @@
         inputEl = `<input type="number" step="any" class="field-control" data-cfg-key="${escapeHtml(f.key)}" data-cfg-req="${f.reqKey ? '1' : '0'}" value="${escapeHtml(valStr)}" />`;
       } else if (f.type === 'date') {
         const dateVal = normalizeDateInput(valStr);
+        const dmyVal = formatDateDMY(valStr);
         const legacyAttr = valStr && !dateVal ? ` data-legacy-val="${escapeHtml(valStr)}"` : '';
         inputEl = `
-          <input type="date" class="field-control date-control" data-cfg-key="${escapeHtml(f.key)}" data-cfg-req="${f.reqKey ? '1' : '0'}" value="${escapeHtml(dateVal)}"${legacyAttr} ${f.required ? 'required' : ''} />
+          <input type="text" class="field-control date-control" data-cfg-key="${escapeHtml(f.key)}" data-cfg-req="${f.reqKey ? '1' : '0'}" data-cfg-date="1" value="${escapeHtml(dmyVal)}" placeholder="DD-MM-YYYY" autocomplete="off"${legacyAttr} ${f.required ? 'required' : ''} />
+          <label class="btn btn-sm btn-secondary date-picker-wrap" title="Pick date from calendar">📅<input type="date" class="date-native-overlay" data-cfg-picker-for="${escapeHtml(f.key)}" value="${escapeHtml(dateVal)}" tabindex="-1" /></label>
           <button type="button" class="btn btn-sm btn-secondary date-clear-btn" data-clear-cfg-date="${escapeHtml(f.key)}" title="Clear date">Clear</button>
         `;
       } else {
@@ -1572,8 +1609,14 @@
         f.type === 'number'
           ? `<div class="formatted-preview" data-cfg-preview="${escapeHtml(f.key)}">${toNum(val) !== null ? `Formatted: ${formatNumber(val)}` : ''
           }</div>`
-          : f.type === 'date' && valStr && !normalizeDateInput(valStr)
-            ? `<div class="formatted-preview">Previous value: "${escapeHtml(valStr)}" — select a date above to update.</div>`
+          : f.type === 'date'
+            ? `<div class="formatted-preview" data-cfg-preview="${escapeHtml(f.key)}">${
+                valStr && !normalizeDateInput(valStr)
+                  ? `Previous value: "${escapeHtml(valStr)}" — enter DD-MM-YYYY or pick from calendar.`
+                  : formatDateDMY(valStr)
+                    ? `Format (DD-MM-YYYY): ${escapeHtml(formatDateDMY(valStr))}`
+                    : 'Format: DD-MM-YYYY (e.g. 21-12-2026)'
+              }</div>`
             : '';
 
       const autoSubBtn =
@@ -1613,10 +1656,14 @@
     inputs.forEach((el) => {
       const key = el.dataset.cfgKey;
       const isReq = el.dataset.cfgReq === '1';
-      const val =
-        el.type === 'date' && !el.value && el.dataset.legacyVal && el.dataset.touched !== '1'
+      let val =
+        el.dataset.cfgDate === '1' && !el.value && el.dataset.legacyVal && el.dataset.touched !== '1'
           ? el.dataset.legacyVal
           : el.value;
+      if (el.dataset.cfgDate === '1' && val) {
+        const norm = normalizeDateInput(val);
+        if (norm) val = norm;
+      }
       if (isReq) {
         payload.requirements[key] = val;
       } else {
@@ -2003,7 +2050,7 @@
     if (hours < 24) return `${hours}h ago`;
     const days = Math.floor(hours / 24);
     if (days < 7) return `${days}d ago`;
-    return new Date(ts).toLocaleDateString();
+    return formatLocalDateDMY(ts);
   }
 
   function updateNotifBadges() {
@@ -2746,7 +2793,7 @@
     if (!ts) return '—';
     const d = new Date(ts);
     if (Number.isNaN(d.getTime())) return '—';
-    const dayStr = d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+    const dayStr = formatLocalDateDMY(d);
     const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     return `${dayStr}, ${timeStr}`;
   }
@@ -2964,7 +3011,7 @@
     yest.setDate(today.getDate() - 1);
     if (d.toDateString() === today.toDateString()) return 'Today';
     if (d.toDateString() === yest.toDateString()) return 'Yesterday';
-    return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+    return formatLocalDateDMY(d);
   }
 
   function renderChatMessages() {
@@ -5134,7 +5181,14 @@
     const commentKey = e.target.dataset.commentKey;
     if (fieldKey) {
       state.isDirty = true;
-      state.formData[fieldKey] = e.target.value;
+      if (e.target.dataset.dateField === '1') {
+        const norm = normalizeDateInput(e.target.value);
+        state.formData[fieldKey] = norm || e.target.value.trim();
+        const pickerEl = els.formFieldsContainer.querySelector(`[data-date-picker-for="${fieldKey}"]`);
+        if (pickerEl) pickerEl.value = norm || '';
+      } else {
+        state.formData[fieldKey] = e.target.value;
+      }
       refreshLiveCalculations();
       if (fieldKey === 'cidaRegNo') {
         clearTimeout(cidaLookupTimer);
@@ -5196,11 +5250,34 @@
   });
 
   els.formFieldsContainer.addEventListener('change', (e) => {
+    const pickerKey = e.target.dataset.datePickerFor;
+    if (pickerKey) {
+      const norm = normalizeDateInput(e.target.value);
+      const dmy = formatDateDMY(norm);
+      const textEl = els.formFieldsContainer.querySelector(`[data-field-key="${pickerKey}"]`);
+      if (textEl) textEl.value = dmy;
+      state.isDirty = true;
+      state.formData[pickerKey] = norm || '';
+      refreshLiveCalculations();
+      return;
+    }
     const fieldKey = e.target.dataset.fieldKey;
     const flagKey = e.target.dataset.flagKey;
     if (fieldKey) {
       state.isDirty = true;
-      state.formData[fieldKey] = e.target.value;
+      if (e.target.dataset.dateField === '1') {
+        const norm = normalizeDateInput(e.target.value);
+        if (norm) {
+          e.target.value = formatDateDMY(norm);
+          state.formData[fieldKey] = norm;
+        } else {
+          state.formData[fieldKey] = e.target.value.trim();
+        }
+        const pEl = els.formFieldsContainer.querySelector(`[data-date-picker-for="${fieldKey}"]`);
+        if (pEl) pEl.value = norm || '';
+      } else {
+        state.formData[fieldKey] = e.target.value;
+      }
       refreshLiveCalculations();
       if (fieldKey === 'cidaRegNo' && !state.editingId) {
         lookupAndAutofillCida(e.target.value, false);
@@ -5219,10 +5296,18 @@
   });
 
   els.formFieldsContainer.addEventListener('click', (e) => {
+    if (e.target && e.target.dataset && e.target.dataset.datePickerFor) {
+      try {
+        if (typeof e.target.showPicker === 'function') e.target.showPicker();
+      } catch { }
+      return;
+    }
     const clearKey = e.target && e.target.dataset && e.target.dataset.clearDateKey;
     if (clearKey) {
       const dateEl = els.formFieldsContainer.querySelector(`[data-field-key="${clearKey}"]`);
       if (dateEl) dateEl.value = '';
+      const pickerEl = els.formFieldsContainer.querySelector(`[data-date-picker-for="${clearKey}"]`);
+      if (pickerEl) pickerEl.value = '';
       state.isDirty = true;
       state.formData[clearKey] = '';
       refreshLiveCalculations();
@@ -5246,6 +5331,23 @@
   });
 
   function handleSettingsFieldChange(e) {
+    const pickerKey = e.target.dataset.cfgPickerFor;
+    if (pickerKey) {
+      const norm = normalizeDateInput(e.target.value);
+      const dmy = formatDateDMY(norm);
+      const textEl = els.settingsFieldsContainer.querySelector(`[data-cfg-key="${pickerKey}"]`);
+      if (textEl) {
+        textEl.value = dmy;
+        textEl.dataset.touched = '1';
+        delete textEl.dataset.legacyVal;
+      }
+      const prev = els.settingsFieldsContainer.querySelector(`[data-cfg-preview="${pickerKey}"]`);
+      if (prev) {
+        prev.textContent = dmy ? `Format (DD-MM-YYYY): ${dmy}` : 'Format: DD-MM-YYYY (e.g. 21-12-2026)';
+      }
+      state.isDirty = true;
+      return;
+    }
     const cfgKey = e.target.dataset.cfgKey;
     if (!cfgKey) return;
     state.isDirty = true;
@@ -5257,6 +5359,20 @@
         const n = toNum(e.target.value);
         prev.textContent = n !== null ? `Formatted: ${formatNumber(n)}` : '';
       }
+    } else if (e.target.dataset.cfgDate === '1') {
+      const norm = normalizeDateInput(e.target.value);
+      const pickerEl = els.settingsFieldsContainer.querySelector(`[data-cfg-picker-for="${cfgKey}"]`);
+      if (pickerEl) pickerEl.value = norm || '';
+      if (e.type === 'change' && norm) {
+        e.target.value = formatDateDMY(norm);
+      }
+      const prev = els.settingsFieldsContainer.querySelector(`[data-cfg-preview="${cfgKey}"]`);
+      if (prev) {
+        const dmy = formatDateDMY(norm);
+        if (dmy) prev.textContent = `Format (DD-MM-YYYY): ${dmy}`;
+        else if (e.target.value.trim()) prev.textContent = 'Enter valid DD-MM-YYYY (e.g. 21-12-2026) or pick from calendar.';
+        else prev.textContent = 'Format: DD-MM-YYYY (e.g. 21-12-2026)';
+      }
     }
   }
 
@@ -5264,6 +5380,12 @@
   els.settingsFieldsContainer.addEventListener('change', handleSettingsFieldChange);
 
   els.settingsFieldsContainer.addEventListener('click', (e) => {
+    if (e.target && e.target.dataset && e.target.dataset.cfgPickerFor) {
+      try {
+        if (typeof e.target.showPicker === 'function') e.target.showPicker();
+      } catch { }
+      return;
+    }
     const clearCfgKey = e.target && e.target.dataset && e.target.dataset.clearCfgDate;
     if (clearCfgKey) {
       const dateEl = els.settingsFieldsContainer.querySelector(`[data-cfg-key="${clearCfgKey}"]`);
@@ -5272,6 +5394,10 @@
         dateEl.dataset.touched = '1';
         delete dateEl.dataset.legacyVal;
       }
+      const pickerEl = els.settingsFieldsContainer.querySelector(`[data-cfg-picker-for="${clearCfgKey}"]`);
+      if (pickerEl) pickerEl.value = '';
+      const prev = els.settingsFieldsContainer.querySelector(`[data-cfg-preview="${clearCfgKey}"]`);
+      if (prev) prev.textContent = 'Format: DD-MM-YYYY (e.g. 21-12-2026)';
       state.isDirty = true;
       return;
     }

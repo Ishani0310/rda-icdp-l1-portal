@@ -235,12 +235,24 @@
     return `${y}-${m}-${d}`;
   }
 
+  function formatDateDMY(val) {
+    const dt = parseDateValue(val);
+    if (!dt) return '';
+    const d = String(dt.getUTCDate()).padStart(2, '0');
+    const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const y = dt.getUTCFullYear();
+    return `${d}-${m}-${y}`;
+  }
+
   function getFieldRequirementDisplay(field, config) {
     const reqs = (config && config.requirements) || {};
     if (field.reqKey && reqs[field.reqKey] !== null && reqs[field.reqKey] !== undefined && reqs[field.reqKey] !== '') {
       const val = reqs[field.reqKey];
       if (typeof val === 'number') {
         return val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (field.unit ? ` ${field.unit}` : '');
+      }
+      if (field.type === 'date') {
+        return formatDateDMY(val) || String(val);
       }
       return String(val);
     }
@@ -363,6 +375,7 @@
     toNum,
     parseDateValue,
     normalizeDateInput,
+    formatDateDMY,
     getFieldRequirementDisplay,
     computeDerivedFields,
     assignRanks,
