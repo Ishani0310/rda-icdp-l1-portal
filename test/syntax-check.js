@@ -10,8 +10,12 @@ const files = [
   'models/User.js',
   'models/Message.js',
   'models/ActivityLog.js',
+  'models/PushConfig.js',
+  'models/PushSubscription.js',
   'public/l1-schema.js',
   'public/app.js',
+  'public/sw.js',
+  'public/poll-worker.js',
   'scripts/reset-password.js'
 ];
 

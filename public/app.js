@@ -132,6 +132,8 @@
     dashMsgBadge: document.getElementById('dash-msg-badge'),
     dashNotifBtn: document.getElementById('dash-notif-btn'),
     dashNotifBadge: document.getElementById('dash-notif-badge'),
+    dashDeviceNotifBtn: document.getElementById('dash-device-notif-btn'),
+    messagesDeviceNotifBtn: document.getElementById('messages-device-notif-btn'),
     notifBackdrop: document.getElementById('notif-backdrop'),
     notifDrawer: document.getElementById('notif-drawer'),
     notifRefreshBtn: document.getElementById('notif-refresh-btn'),
@@ -238,6 +240,9 @@
     recoveryCurrentPw: document.getElementById('recovery-current-pw'),
     recoveryGenerateBtn: document.getElementById('recovery-generate-btn'),
     recoveryGenerateError: document.getElementById('recovery-generate-error'),
+    deviceNotifStatusPill: document.getElementById('device-notif-status-pill'),
+    profileEnableNotifBtn: document.getElementById('profile-enable-notif-btn'),
+    profileTestNotifBtn: document.getElementById('profile-test-notif-btn'),
 
     dashWelcomeTitle: document.getElementById('dash-welcome-title'),
     dashWelcomeSub: document.getElementById('dash-welcome-sub'),
@@ -575,6 +580,7 @@
     ).length;
     els.pendingUsersBadge.textContent = String(pendingCount);
     els.pendingUsersBadge.classList.toggle('hidden', !isAdmin || pendingCount === 0);
+    if (typeof updateDeviceNotifUI === 'function') updateDeviceNotifUI();
   }
 
   function buildHash(viewName) {
@@ -1203,12 +1209,12 @@
         inputHtml = `
           <select class="field-control" data-field-key="${escapeHtml(field.key)}">
             ${opts
-              .map((opt) => {
-                const selected = String(rawVal ?? '') === opt ? 'selected' : '';
-                const label = opt === '' ? '— Select —' : opt;
-                return `<option value="${escapeHtml(opt)}" ${selected}>${escapeHtml(label)}</option>`;
-              })
-              .join('')}
+            .map((opt) => {
+              const selected = String(rawVal ?? '') === opt ? 'selected' : '';
+              const label = opt === '' ? '— Select —' : opt;
+              return `<option value="${escapeHtml(opt)}" ${selected}>${escapeHtml(label)}</option>`;
+            })
+            .join('')}
           </select>
         `;
       } else if (field.type === 'textarea') {
@@ -1250,9 +1256,8 @@
 
       const previewHtml =
         field.type === 'number'
-          ? `<div class="formatted-preview" data-preview-for="${escapeHtml(field.key)}">${
-              toNum(rawVal) !== null ? `Formatted: ${formatNumber(rawVal)} ${escapeHtml(field.unit || '')}` : ''
-            }</div>`
+          ? `<div class="formatted-preview" data-preview-for="${escapeHtml(field.key)}">${toNum(rawVal) !== null ? `Formatted: ${formatNumber(rawVal)} ${escapeHtml(field.unit || '')}` : ''
+          }</div>`
           : field.type === 'date' && rawVal && !normalizeDateInput(rawVal)
             ? `<div class="formatted-preview">Previous value: "${escapeHtml(String(rawVal))}" — select a date above to update.</div>`
             : field.formulaText
@@ -1550,9 +1555,8 @@
 
       const previewHtml =
         f.type === 'number'
-          ? `<div class="formatted-preview" data-cfg-preview="${escapeHtml(f.key)}">${
-              toNum(val) !== null ? `Formatted: ${formatNumber(val)}` : ''
-            }</div>`
+          ? `<div class="formatted-preview" data-cfg-preview="${escapeHtml(f.key)}">${toNum(val) !== null ? `Formatted: ${formatNumber(val)}` : ''
+          }</div>`
           : f.type === 'date' && valStr && !normalizeDateInput(valStr)
             ? `<div class="formatted-preview">Previous value: "${escapeHtml(valStr)}" — select a date above to update.</div>`
             : '';
@@ -2054,14 +2058,13 @@
                 ${isUnread ? '<span class="notif-unread-dot" aria-label="Unread"></span>' : ''}
               </div>
               <div class="notif-item-msg">${escapeHtml(n.message)}</div>
-              ${
-                actorText || timeStr
-                  ? `<div class="notif-item-foot">
+              ${actorText || timeStr
+            ? `<div class="notif-item-foot">
                       ${actorText ? `<span class="notif-actor-pill">👤 By ${escapeHtml(actorText)}</span>` : '<span></span>'}
                       ${timeStr ? `<span class="notif-item-time">${escapeHtml(timeStr)}</span>` : ''}
                     </div>`
-                  : ''
-              }
+            : ''
+          }
             </div>
           </button>
         `;
@@ -2114,10 +2117,249 @@
     els.notifDrawer.classList.add('hidden');
   }
 
+  let swReg = null;
+  let pushSubscribed = false;
+  let currentPushEndpoint = '';
+  let pollWorker = null;
+  let workerTickCount = 0;
+  let seenMsgThreadStamp = new Map();
+  let msgSummaryInitialized = false;
+  const notifiedIncomingCallIds = new Set();
+
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then((reg) => {
+        swReg = reg;
+        return navigator.serviceWorker.ready;
+      })
+      .then((readyReg) => {
+        swReg = readyReg;
+        if (state.token && getDeviceNotifPermission() === 'granted') {
+          ensureWebPushSubscribed(false);
+        }
+      })
+      .catch(() => {});
+
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      const data = event && event.data;
+      if (!data || data.type !== 'FOCUS_CHAT') return;
+      if (!state.token || !state.user) return;
+      openMessagesView(data.partnerId || null);
+    });
+  }
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; ++i) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  }
+
+  async function getReadyServiceWorker(timeoutMs = 1500) {
+    if (swReg && swReg.active) return swReg;
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
+    try {
+      const ready = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((resolve) => setTimeout(() => resolve(null), timeoutMs))
+      ]);
+      if (ready) swReg = ready;
+      return ready;
+    } catch {
+      return null;
+    }
+  }
+
+  async function ensureWebPushSubscribed(showErrors = false) {
+    if (!state.token || getDeviceNotifPermission() !== 'granted') return false;
+    try {
+      const readyReg = await getReadyServiceWorker(3000);
+      if (!readyReg || !readyReg.pushManager) return false;
+
+      let sub = await readyReg.pushManager.getSubscription();
+      if (!sub) {
+        const keyRes = await api('/api/push/vapid-public-key');
+        if (!keyRes || !keyRes.publicKey) return false;
+        sub = await readyReg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(keyRes.publicKey)
+        });
+      }
+      if (!sub) return false;
+      const jsonSub = sub.toJSON ? sub.toJSON() : JSON.parse(JSON.stringify(sub));
+      await api('/api/push/subscribe', {
+        method: 'POST',
+        body: JSON.stringify({ subscription: jsonSub })
+      });
+      currentPushEndpoint = jsonSub.endpoint || '';
+      pushSubscribed = true;
+      updateDeviceNotifUI();
+      return true;
+    } catch (err) {
+      pushSubscribed = false;
+      if (showErrors) {
+        showToast('Background Web Push unavailable on this browser/network; using active-tab alerts.', true);
+      }
+      return false;
+    }
+  }
+
+  function getDeviceNotifPermission() {
+    if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+    return window.Notification.permission || 'default';
+  }
+
+  function updateDeviceNotifUI() {
+    const perm = getDeviceNotifPermission();
+    const showEnableBtn = perm === 'default' || perm === 'denied';
+    if (els.dashDeviceNotifBtn) {
+      els.dashDeviceNotifBtn.classList.toggle('hidden', !showEnableBtn || perm === 'unsupported');
+      els.dashDeviceNotifBtn.textContent = perm === 'denied' ? '🔕 Alerts Blocked' : '📲 Enable Device Alerts';
+    }
+    if (els.messagesDeviceNotifBtn) {
+      els.messagesDeviceNotifBtn.classList.toggle('hidden', !showEnableBtn || perm === 'unsupported');
+      els.messagesDeviceNotifBtn.textContent = perm === 'denied' ? '🔕 Alerts Blocked' : '📲 Enable Alerts';
+    }
+    if (els.deviceNotifStatusPill) {
+      els.deviceNotifStatusPill.classList.remove('status-pass', 'status-pending', 'status-fail');
+      if (perm === 'granted') {
+        els.deviceNotifStatusPill.textContent = pushSubscribed ? 'Background Push On' : 'Browser Alerts On';
+        els.deviceNotifStatusPill.classList.add('status-pass');
+      } else if (perm === 'denied') {
+        els.deviceNotifStatusPill.textContent = 'Blocked';
+        els.deviceNotifStatusPill.classList.add('status-fail');
+      } else if (perm === 'unsupported') {
+        els.deviceNotifStatusPill.textContent = 'Unsupported';
+        els.deviceNotifStatusPill.classList.add('status-pending');
+      } else {
+        els.deviceNotifStatusPill.textContent = 'Off';
+        els.deviceNotifStatusPill.classList.add('status-pending');
+      }
+    }
+    if (els.profileEnableNotifBtn) {
+      els.profileEnableNotifBtn.classList.toggle('hidden', perm === 'granted' || perm === 'unsupported');
+      els.profileEnableNotifBtn.textContent = perm === 'denied' ? 'Blocked in Browser Settings' : 'Enable Device Alerts';
+    }
+    if (els.profileTestNotifBtn) {
+      els.profileTestNotifBtn.classList.toggle('hidden', perm !== 'granted');
+    }
+  }
+
+  function playMessageChime() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!callSession.audioCtx) callSession.audioCtx = new Ctx();
+      if (callSession.audioCtx.state === 'suspended') {
+        callSession.audioCtx.resume().catch(() => {});
+      }
+      const now = callSession.audioCtx.currentTime;
+      const osc = callSession.audioCtx.createOscillator();
+      const gain = callSession.audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(587.33, now);
+      osc.frequency.setValueAtTime(880, now + 0.09);
+      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+      osc.connect(gain);
+      gain.connect(callSession.audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    } catch {
+      // ignore autoplay blocks
+    }
+  }
+
+  async function sendDeviceNotification({
+    title,
+    body,
+    tag = 'rda-portal-alert',
+    requireInteraction = false,
+    partnerId = '',
+    kind = 'message'
+  }) {
+    if (getDeviceNotifPermission() !== 'granted') return;
+    const opts = {
+      body: String(body || ''),
+      tag,
+      renotify: true,
+      requireInteraction: Boolean(requireInteraction),
+      data: { partnerId, kind, url: '/#messages' }
+    };
+    try {
+      const readyReg = await getReadyServiceWorker(1200);
+      if (readyReg && readyReg.showNotification) {
+        await readyReg.showNotification(title, opts);
+        return;
+      }
+    } catch {
+      // fallback to window.Notification
+    }
+    try {
+      const n = new window.Notification(title, opts);
+      n.onclick = () => {
+        try {
+          window.focus();
+        } catch {}
+        if (state.token && state.user) {
+          openMessagesView(partnerId || null);
+        }
+        n.close();
+      };
+    } catch {
+      // ignore browser notification restrictions
+    }
+  }
+
+  async function requestDeviceNotificationPermission() {
+    const perm = getDeviceNotifPermission();
+    if (perm === 'unsupported') {
+      showToast('This browser does not support desktop notifications.', true);
+      return;
+    }
+    if (perm === 'denied') {
+      showToast('Notifications are blocked. Click the lock/site icon next to the browser URL bar and allow Notifications.', true);
+      return;
+    }
+    try {
+      const result = await window.Notification.requestPermission();
+      updateDeviceNotifUI();
+      if (result === 'granted') {
+        await ensureWebPushSubscribed(false);
+        showToast('Device alerts enabled! Calls and messages will pop up even when you are in another app.');
+        await sendDeviceNotification({
+          title: 'RDA L1 Portal · Device Alerts Active',
+          body: 'You will now receive laptop/device notifications for incoming calls and messages.',
+          tag: 'rda-test-enable'
+        });
+      } else {
+        showToast('Notification permission was not granted.', true);
+      }
+    } catch {
+      showToast('Could not enable browser notifications.', true);
+    }
+  }
+
   function stopNotifPolling() {
     if (state.notifTimer) {
       clearInterval(state.notifTimer);
       state.notifTimer = null;
+    }
+    if (state.msgTimer) {
+      clearInterval(state.msgTimer);
+      state.msgTimer = null;
+    }
+    if (pollWorker) {
+      try {
+        pollWorker.postMessage({ cmd: 'stop' });
+        pollWorker.terminate();
+      } catch {}
+      pollWorker = null;
     }
     if (typeof stopCallPolling === 'function') stopCallPolling();
   }
@@ -2125,13 +2367,39 @@
   function startNotifPolling() {
     stopNotifPolling();
     if (typeof startCallPolling === 'function') startCallPolling();
-    state.notifTimer = setInterval(async () => {
+    if (getDeviceNotifPermission() === 'granted') {
+      ensureWebPushSubscribed(false);
+    }
+    if (typeof Worker !== 'undefined') {
+      try {
+        pollWorker = new Worker('/poll-worker.js');
+        workerTickCount = 0;
+        pollWorker.onmessage = () => {
+          if (!state.token) return;
+          workerTickCount += 1;
+          if (typeof pollCallState === 'function') pollCallState();
+          if (workerTickCount % 2 === 0) {
+            loadMessageSummary(true);
+            if (!els.viewMessages.classList.contains('hidden') && state.activeMessageStaffId) {
+              loadActiveThreadMessages(true);
+            }
+          }
+        };
+        pollWorker.postMessage({ cmd: 'start', intervalMs: 2500 });
+      } catch {
+        pollWorker = null;
+      }
+    }
+    state.msgTimer = setInterval(() => {
       if (!state.token) return;
-      loadNotifications(true);
       loadMessageSummary(true);
       if (!els.viewMessages.classList.contains('hidden') && state.activeMessageStaffId) {
         loadActiveThreadMessages(true);
       }
+    }, 6000);
+    state.notifTimer = setInterval(async () => {
+      if (!state.token) return;
+      loadNotifications(true);
       try {
         const me = await api('/api/auth/me');
         if (me && me.user) {
@@ -2150,6 +2418,15 @@
         // api() handles 401 automatically
       }
     }, 30000);
+  }
+
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.token) {
+        if (typeof pollCallState === 'function') pollCallState();
+        loadMessageSummary(true);
+      }
+    });
   }
 
   async function handleNotifClick(notifId) {
@@ -2248,6 +2525,7 @@
       els.recoveryStatusPill.classList.toggle('status-pass', hasKey);
       els.recoveryStatusPill.classList.toggle('status-pending', !hasKey);
     }
+    updateDeviceNotifUI();
   }
 
   function updateMessageBadges() {
@@ -2265,7 +2543,46 @@
     try {
       const res = await api('/api/messages/threads');
       const prevUnread = Number(state.unreadMessages || 0);
-      state.messageThreads = res.threads || [];
+      const nextThreads = res.threads || [];
+      const myId = state.user ? String(state.user.id || '') : '';
+
+      if (msgSummaryInitialized) {
+        for (const t of nextThreads) {
+          const pid = String(t.partnerId || t.staffId || '');
+          const stamp = `${Number(t.unreadCount || 0)}:${String(t.lastTimestamp || '')}`;
+          const prevStamp = seenMsgThreadStamp.get(pid);
+          if (
+            Number(t.unreadCount || 0) > 0 &&
+            t.lastSenderId &&
+            String(t.lastSenderId) !== myId &&
+            prevStamp !== stamp
+          ) {
+            const pageHidden = typeof document.hidden === 'boolean' ? document.hidden : false;
+            const notFocused = typeof document.hasFocus === 'function' ? !document.hasFocus() : false;
+            const notViewingThisThread =
+              els.viewMessages.classList.contains('hidden') || String(state.activeMessageStaffId || '') !== pid;
+            if (pageHidden || notFocused || notViewingThisThread) {
+              playMessageChime();
+              sendDeviceNotification({
+                title: `💬 Message from ${t.title || 'Team Member'}`,
+                body: t.lastMessage || 'Sent you a message.',
+                tag: `msg-${pid}`,
+                partnerId: pid,
+                kind: 'message'
+              });
+            }
+          }
+          seenMsgThreadStamp.set(pid, stamp);
+        }
+      } else {
+        for (const t of nextThreads) {
+          const pid = String(t.partnerId || t.staffId || '');
+          seenMsgThreadStamp.set(pid, `${Number(t.unreadCount || 0)}:${String(t.lastTimestamp || '')}`);
+        }
+        msgSummaryInitialized = true;
+      }
+
+      state.messageThreads = nextThreads;
       state.unreadMessages = Number(res.totalUnread || 0);
       updateMessageBadges();
       if (!els.viewMessages.classList.contains('hidden')) {
@@ -3086,10 +3403,19 @@
     if (state.token) {
       fetch('/api/auth/logout', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${state.token}` }
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${state.token}`
+        },
+        body: JSON.stringify({ endpoint: currentPushEndpoint || '' })
       }).catch(() => {});
     }
+    pushSubscribed = false;
+    currentPushEndpoint = '';
     stopNotifPolling();
+    seenMsgThreadStamp = new Map();
+    msgSummaryInitialized = false;
+    notifiedIncomingCallIds.clear();
     state.token = '';
     state.user = null;
     state.notifications = [];
@@ -3591,7 +3917,7 @@
       if (!Ctx) return;
       if (!callSession.audioCtx) callSession.audioCtx = new Ctx();
       if (callSession.audioCtx.state === 'suspended') {
-        callSession.audioCtx.resume().catch(() => {});
+        callSession.audioCtx.resume().catch(() => { });
       }
       const now = callSession.audioCtx.currentTime;
       const osc = callSession.audioCtx.createOscillator();
@@ -3682,7 +4008,7 @@
         callSession.pc.onicecandidate = null;
         callSession.pc.onconnectionstatechange = null;
         callSession.pc.close();
-      } catch {}
+      } catch { }
       callSession.pc = null;
     }
     if (callSession.localStream) {
@@ -3721,7 +4047,7 @@
     pc.ontrack = (event) => {
       if (els.callRemoteAudio && event.streams && event.streams[0]) {
         els.callRemoteAudio.srcObject = event.streams[0];
-        els.callRemoteAudio.play().catch(() => {});
+        els.callRemoteAudio.play().catch(() => { });
       }
     };
     pc.onicecandidate = (event) => {
@@ -3731,7 +4057,7 @@
         api(`/api/calls/${encodeURIComponent(callSession.callId)}/candidate`, {
           method: 'POST',
           body: JSON.stringify({ candidate: cand })
-        }).catch(() => {});
+        }).catch(() => { });
       } else {
         callSession.pendingOutgoingCandidates.push(cand);
       }
@@ -3810,7 +4136,7 @@
         api(`/api/calls/${encodeURIComponent(callSession.callId)}/candidate`, {
           method: 'POST',
           body: JSON.stringify({ candidate: cand })
-        }).catch(() => {});
+        }).catch(() => { });
       }
       callSession.pendingOutgoingCandidates = [];
       startRingTone();
@@ -3862,7 +4188,7 @@
       await api(`/api/calls/${encodeURIComponent(cid)}/end`, {
         method: 'POST',
         body: JSON.stringify({ reason })
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }
 
@@ -3906,6 +4232,18 @@
         startRingTone();
         renderCallOverlay();
         setCallPollCadence(700);
+        if (!notifiedIncomingCallIds.has(call.id)) {
+          notifiedIncomingCallIds.add(call.id);
+          const callerName = (call.caller && call.caller.fullName) || 'Team Member';
+          sendDeviceNotification({
+            title: `📞 Incoming Voice Call from ${callerName}`,
+            body: 'Click this notification to open the portal and answer the call.',
+            tag: `call-${call.id}`,
+            requireInteraction: true,
+            partnerId: (call.caller && call.caller.id) || '',
+            kind: 'call'
+          });
+        }
         return;
       }
 
@@ -4375,10 +4713,10 @@
         const typed = e.target.value.trim();
         const existingHere = typed
           ? state.contractors.find(
-              (c) =>
-                c.id !== state.editingId &&
-                String(c.cidaRegNo || '').trim().toLowerCase() === typed.toLowerCase()
-            )
+            (c) =>
+              c.id !== state.editingId &&
+              String(c.cidaRegNo || '').trim().toLowerCase() === typed.toLowerCase()
+          )
           : null;
         const wasDup = Boolean(state.duplicateInCurrentContract);
         if (existingHere) {
@@ -4549,6 +4887,32 @@
     if (state.summaryId) openEditForm(state.summaryId);
   });
   els.summaryPrintBtn.addEventListener('click', () => window.print());
+
+  if (els.dashDeviceNotifBtn) els.dashDeviceNotifBtn.addEventListener('click', requestDeviceNotificationPermission);
+  if (els.messagesDeviceNotifBtn) els.messagesDeviceNotifBtn.addEventListener('click', requestDeviceNotificationPermission);
+  if (els.profileEnableNotifBtn) els.profileEnableNotifBtn.addEventListener('click', requestDeviceNotificationPermission);
+  if (els.profileTestNotifBtn) {
+    els.profileTestNotifBtn.addEventListener('click', async () => {
+      let pushRes = { sent: 0 };
+      try {
+        await ensureWebPushSubscribed(false);
+        pushRes = await api('/api/push/test', { method: 'POST' });
+      } catch {}
+      if (!pushRes || !pushRes.sent) {
+        await sendDeviceNotification({
+          title: '🔔 Test Notification · RDA L1 Portal',
+          body: 'Incoming calls and chat messages will pop up on your device like this.',
+          tag: `test-${Date.now()}`
+        });
+      }
+      playMessageChime();
+      showToast(
+        pushRes && pushRes.sent
+          ? 'Background OS Push notification sent to your device!'
+          : 'Local browser test notification sent. (Minimize browser or check Windows Notification Settings to confirm banner appears.)'
+      );
+    });
+  }
 
   init();
 })();

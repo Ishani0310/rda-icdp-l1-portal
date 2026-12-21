@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=30" />
+  <link rel="stylesheet" href="/styles.css?v=31" />
 </head>
 
 <body>
@@ -409,6 +409,9 @@
                 🔔 Notifications
                 <span id="dash-notif-badge" class="notif-inline-badge hidden">0</span>
               </button>
+              <button id="dash-device-notif-btn" type="button" class="btn btn-amber hidden" title="Receive Windows/device pop-up alerts for calls and messages">
+                📲 Enable Device Alerts
+              </button>
               <button id="dash-pending-users-alert" type="button" class="btn btn-amber hidden">
                 ⏳ <span id="dash-pending-users-count">0</span> Pending Approval
               </button>
@@ -782,6 +785,18 @@
                   <button id="recovery-generate-btn" type="submit" class="btn btn-secondary btn-full">Generate Recovery Key</button>
                 </form>
               </div>
+
+              <div id="profile-device-notif-panel" class="panel recovery-side-panel">
+                <div class="recovery-key-head">
+                  <strong>📲 Device Alerts (Calls &amp; Chat)</strong>
+                  <span id="device-notif-status-pill" class="status-pill status-pending">Off</span>
+                </div>
+                <p class="muted">Get Windows / device pop-up notifications for incoming calls and messages even while working in another app (keep this browser open or minimized).</p>
+                <div class="device-notif-actions">
+                  <button id="profile-enable-notif-btn" type="button" class="btn btn-primary btn-full">Enable Device Alerts</button>
+                  <button id="profile-test-notif-btn" type="button" class="btn btn-secondary btn-full hidden">Send Test Notification</button>
+                </div>
+              </div>
             </div>
 
             <div class="profile-right-col">
@@ -858,6 +873,7 @@
               </div>
             </div>
             <div class="chat-view-bar-right">
+              <button id="messages-device-notif-btn" type="button" class="btn btn-sm btn-secondary hidden" title="Turn on Windows/device alerts">📲 Enable Alerts</button>
               <button id="messages-refresh-btn" type="button" class="btn btn-sm btn-secondary">↻ Refresh</button>
             </div>
           </div>
@@ -1097,7 +1113,7 @@
   </div>
 
   <script src="/l1-schema.js?v=4"></script>
-  <script src="/app.js?v=30"></script>
+  <script src="/app.js?v=32"></script>
 </body>
 
 </html>

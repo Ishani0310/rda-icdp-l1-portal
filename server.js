@@ -2,6 +2,7 @@ require('dotenv').config();
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
+const webpush = require('web-push');
 const storage = require('./lib/storage');
 const L1Schema = require('./public/l1-schema');
 
@@ -14,6 +15,43 @@ const APP_PASSWORD = (process.env.APP_PASSWORD || '').trim();
 const activeSessions = new Map();
 const resetRateLimits = new Map();
 const activeCalls = new Map();
+let vapidConfigured = false;
+let cachedVapidPublicKey = '';
+
+async function ensureWebPushConfigured() {
+  if (vapidConfigured && cachedVapidPublicKey) return cachedVapidPublicKey;
+  const keys = await storage.getOrCreateVapidKeys();
+  webpush.setVapidDetails(keys.subject || 'mailto:admin@rda.gov.lk', keys.publicKey, keys.privateKey);
+  vapidConfigured = true;
+  cachedVapidPublicKey = keys.publicKey;
+  return cachedVapidPublicKey;
+}
+
+async function sendWebPushToUser(userId, payload) {
+  try {
+    await ensureWebPushConfigured();
+    const subs = await storage.listPushSubscriptionsForUser(userId);
+    if (!subs.length) return { sent: 0, total: 0 };
+    const body = JSON.stringify(payload || {});
+    let sent = 0;
+    await Promise.all(
+      subs.map(async (sub) => {
+        try {
+          await webpush.sendNotification(sub, body, { TTL: 60 });
+          sent += 1;
+        } catch (err) {
+          const code = err && err.statusCode;
+          if (code === 404 || code === 410) {
+            await storage.removePushSubscription({ endpoint: sub.endpoint });
+          }
+        }
+      })
+    );
+    return { sent, total: subs.length };
+  } catch {
+    return { sent: 0, total: 0 };
+  }
+}
 
 app.use(express.json({ limit: '4mb' }));
 app.use('/api', (req, res, next) => {
@@ -474,6 +512,9 @@ app.post('/api/auth/logout', requireAuth, async (req, res) => {
     message: `${formatActorLabel(req.user)} signed out.`
   });
   endCallsForUser(req.user.id, 'ended');
+  if (req.body && req.body.endpoint) {
+    await storage.removePushSubscription({ userId: req.user.id, endpoint: req.body.endpoint }).catch(() => {});
+  }
   activeSessions.delete(req.authToken);
   res.json({ ok: true });
 });
@@ -780,6 +821,55 @@ app.get('/api/notifications', requireAuth, async (req, res, next) => {
   }
 });
 
+// Web Push Notifications (Background OS alerts for Calls & Messages)
+app.get('/api/push/vapid-public-key', requireAuth, async (req, res, next) => {
+  try {
+    const publicKey = await ensureWebPushConfigured();
+    res.json({ ok: true, publicKey });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/push/subscribe', requireAuth, async (req, res, next) => {
+  try {
+    const result = await storage.savePushSubscription({
+      userId: req.user.id,
+      subscription: req.body && req.body.subscription,
+      userAgent: req.headers['user-agent'] || ''
+    });
+    res.status(201).json(result);
+  } catch (err) {
+    if (err && err.code === 'VALIDATION') {
+      return res.status(400).json({ error: err.message });
+    }
+    return next(err);
+  }
+});
+
+app.post('/api/push/unsubscribe', requireAuth, async (req, res, next) => {
+  try {
+    const removed = await storage.removePushSubscription({
+      userId: req.user.id,
+      endpoint: req.body && req.body.endpoint
+    });
+    res.json({ ok: true, removed });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/push/test', requireAuth, async (req, res) => {
+  const result = await sendWebPushToUser(req.user.id, {
+    kind: 'test',
+    title: '🔔 Test Background Push · RDA L1 Portal',
+    body: 'Background device push notifications are active for calls and messages!',
+    tag: `test-${Date.now()}`,
+    url: '/#messages'
+  });
+  res.json({ ok: true, ...result });
+});
+
 // Team Direct Messaging (Admin <-> Staff and Staff <-> Staff)
 app.get('/api/messages/threads', requireAuth, async (req, res, next) => {
   try {
@@ -817,6 +907,20 @@ app.post('/api/messages/thread/:partnerId', requireAuth, async (req, res, next) 
       text: req.body && req.body.text,
       audioData: req.body && req.body.audioData,
       audioDuration: req.body && req.body.audioDuration
+    });
+    const senderLabel = (req.user && (req.user.fullName || req.user.email)) || 'Team Member';
+    const previewBody = message.text
+      ? message.text.slice(0, 140)
+      : message.audioData
+        ? '🎤 Sent you a voice message.'
+        : 'Sent you a message.';
+    sendWebPushToUser(message.recipientId || req.params.partnerId, {
+      kind: 'message',
+      title: `💬 Message from ${senderLabel}`,
+      body: previewBody,
+      tag: `msg-${req.user.id}`,
+      partnerId: String(req.user.id),
+      url: '/#messages'
     });
     res.status(201).json({ ok: true, message });
   } catch (err) {
@@ -925,6 +1029,16 @@ app.post('/api/calls/start', requireAuth, async (req, res, next) => {
       endReason: ''
     };
     activeCalls.set(call.id, call);
+    sendWebPushToUser(partnerId, {
+      kind: 'call',
+      title: `📞 Incoming Voice Call from ${call.caller.fullName}`,
+      body: 'Click to open the portal and answer the call.',
+      tag: `call-${call.id}`,
+      requireInteraction: true,
+      partnerId: myId,
+      callId: call.id,
+      url: '/#messages'
+    });
     return res.status(201).json({ ok: true, call: sanitizeCallForUser(call, myId) });
   } catch (err) {
     return next(err);
@@ -1136,6 +1250,11 @@ app.get('*', (req, res) => {
 
 async function start() {
   const status = await storage.initStorage();
+  try {
+    await ensureWebPushConfigured();
+  } catch (err) {
+    console.warn('Web Push VAPID initialization warning:', err.message);
+  }
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`L1 Evaluation Form Portal running on http://localhost:${PORT} [${status.connectionLabel}]`);
   });

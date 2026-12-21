@@ -1214,6 +1214,39 @@ test('Password change, recovery keys, and Admin-approved password reset security
       body: JSON.stringify({ email: 'admin@rda.gov.lk', password: 'admin-pass-3' })
     });
     assert.equal(adminNewLogin.status, 200);
+    const adminNewLoginJson = await adminNewLogin.json();
+
+    // 6. Web Push VAPID public key & subscription management
+    const pushAuthHeaders = { Authorization: `Bearer ${adminNewLoginJson.token}`, 'Content-Type': 'application/json' };
+    const vapidRes = await fetch(`${base}/api/push/vapid-public-key`, { headers: pushAuthHeaders }).then((r) => r.json());
+    assert.equal(vapidRes.ok, true);
+    assert.ok(vapidRes.publicKey && vapidRes.publicKey.length > 20);
+
+    const badSubRes = await fetch(`${base}/api/push/subscribe`, {
+      method: 'POST',
+      headers: pushAuthHeaders,
+      body: JSON.stringify({ subscription: { endpoint: 'http://insecure.local/push' } })
+    });
+    assert.equal(badSubRes.status, 400);
+
+    const goodSub = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/example-test-endpoint-123',
+      keys: { p256dh: 'BTestKey123456', auth: 'AuthSecret123' }
+    };
+    const subRes = await fetch(`${base}/api/push/subscribe`, {
+      method: 'POST',
+      headers: pushAuthHeaders,
+      body: JSON.stringify({ subscription: goodSub })
+    });
+    assert.equal(subRes.status, 201);
+
+    const unsubRes = await fetch(`${base}/api/push/unsubscribe`, {
+      method: 'POST',
+      headers: pushAuthHeaders,
+      body: JSON.stringify({ endpoint: goodSub.endpoint })
+    }).then((r) => r.json());
+    assert.equal(unsubRes.ok, true);
+    assert.equal(unsubRes.removed, true);
   } finally {
     proc.kill();
     fs.rmSync(tmpDir, { recursive: true, force: true });

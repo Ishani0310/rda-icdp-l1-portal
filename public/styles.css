@@ -3091,6 +3091,16 @@ textarea.field-control {
 .call-btn-hangup:hover {
   background: #b91c1c;
 }
+.chat-view-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.device-notif-actions {
+  display: grid;
+  gap: 8px;
+}
 .chat-quick-chips {
   display: flex;
   flex-wrap: wrap;
