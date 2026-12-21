@@ -2235,6 +2235,14 @@ textarea.field-control {
   font-size: 0.74rem;
   color: #64748b;
 }
+.date-control {
+  max-width: 260px;
+  cursor: pointer;
+}
+.date-clear-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
 
 /* Sign Out Confirmation Modal */
 .confirm-modal-backdrop {

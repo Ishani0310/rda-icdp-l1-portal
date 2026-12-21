@@ -37,8 +37,8 @@
 
     { key: 'specialty', reqKey: 'specialty', label: 'Required Specialty (Row 9)', type: 'text', group: 'L1 Requirement Benchmarks' },
     { key: 'bidSecurityAmount', reqKey: 'bidSecurityAmount', label: 'Minimum Bid Security Amount (Rs) (Row 13)', type: 'number', group: 'L1 Requirement Benchmarks' },
-    { key: 'bidSecurityValidity', reqKey: 'bidSecurityValidity', label: 'Required Bid Security Validity Date (Row 14)', type: 'text', group: 'L1 Requirement Benchmarks' },
-    { key: 'bidValidityPeriod', reqKey: 'bidValidityPeriod', label: 'Required Bid Validity Period Date (Row 16)', type: 'text', group: 'L1 Requirement Benchmarks' },
+    { key: 'bidSecurityValidity', reqKey: 'bidSecurityValidity', label: 'Required Bid Security Validity Date (Row 14)', type: 'date', group: 'L1 Requirement Benchmarks' },
+    { key: 'bidValidityPeriod', reqKey: 'bidValidityPeriod', label: 'Required Bid Validity Period Date (Row 16)', type: 'date', group: 'L1 Requirement Benchmarks' },
     { key: 'avgAnnualTurnover', reqKey: 'avgAnnualTurnover', label: 'Minimum Average Annual Construction Turnover (Rs. Mn) (Row 23)', type: 'number', group: 'L1 Requirement Benchmarks' },
     { key: 'specificConstructionExp', reqKey: 'specificConstructionExp', label: 'Minimum Specific Construction Experience (Rs. Mn) (Row 24)', type: 'number', group: 'L1 Requirement Benchmarks' },
     { key: 'keyActivityAsphalt', reqKey: 'keyActivityAsphalt', label: 'Minimum Asphalt Experience (m²/year) (Row 28)', type: 'number', group: 'L1 Requirement Benchmarks' },
@@ -62,7 +62,7 @@
         { key: 'cidaRegNo', row: 6, label: 'ICTAD / CIDA Reg No.', type: 'text', required: true },
         { key: 'bidderName', row: 4, label: 'Bidder / Contractor Name', type: 'text', required: true },
         { key: 'address', row: 5, label: "Bidder's Address", type: 'textarea' },
-        { key: 'cidaExpiryDate', row: 7, label: 'CIDA Registration Expiry Date', type: 'text' },
+        { key: 'cidaExpiryDate', row: 7, label: 'CIDA Registration Expiry Date', type: 'date' },
         { key: 'grade', row: 8, label: 'Grade', type: 'text' },
         { key: 'specialty', row: 9, label: 'Specialty', reqKey: 'specialty', type: 'text' },
         { key: 'vatNo', row: 10, label: 'VAT No.', type: 'text' }
@@ -75,9 +75,9 @@
       fields: [
         { key: 'bidSecurityBank', row: 12, groupTitle: 'Bid Security', label: 'Bid Security Bank', type: 'text' },
         { key: 'bidSecurityAmount', row: 13, label: 'Bid Security Amount (Rs)', reqKey: 'bidSecurityAmount', reqType: 'min', type: 'number', unit: 'Rs' },
-        { key: 'bidSecurityValidity', row: 14, label: 'Bid Security Validity', reqKey: 'bidSecurityValidity', type: 'text' },
+        { key: 'bidSecurityValidity', row: 14, label: 'Bid Security Validity Date', reqKey: 'bidSecurityValidity', type: 'date' },
         { key: 'bidSecurityWordings', row: 15, label: 'Bid Security Wordings', staticReq: 'Accepted / Not Accepted', type: 'select', options: ['Accepted', 'Not Accepted'], expectedText: 'Accepted' },
-        { key: 'bidValidityPeriod', row: 16, label: 'Bid validity period', reqKey: 'bidValidityPeriod', type: 'text' },
+        { key: 'bidValidityPeriod', row: 16, label: 'Bid Validity Period Date', reqKey: 'bidValidityPeriod', type: 'date' },
         { key: 'formOfBid', row: 17, label: 'Form of Bid (Letter of Bid)', type: 'select', options: ['Submitted', 'Not Submitted'], expectedText: 'Submitted' },
         { key: 'signedFormOfBid', row: 18, label: 'Signed Form of Bid', type: 'select', options: ['Yes', 'No'], expectedText: 'Yes' },
         { key: 'signatoryPowerOfAttorney', row: 19, label: 'Signatory (in Power of Attorney)', type: 'select', options: ['OK', 'Not OK', 'N/A'], expectedText: 'OK' },
@@ -194,6 +194,47 @@
     return Math.round((n + Number.EPSILON) * 100) / 100;
   }
 
+  function parseDateValue(val) {
+    const s = String(val || '').trim();
+    if (!s) return null;
+    let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:T.*)?$/);
+    if (m) {
+      const y = Number(m[1]);
+      const mo = Number(m[2]);
+      const d = Number(m[3]);
+      if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+        const dt = new Date(Date.UTC(y, mo - 1, d));
+        if (dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d) {
+          return dt;
+        }
+      }
+      return null;
+    }
+    m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+    if (m) {
+      const d = Number(m[1]);
+      const mo = Number(m[2]);
+      const y = Number(m[3]);
+      if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+        const dt = new Date(Date.UTC(y, mo - 1, d));
+        if (dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d) {
+          return dt;
+        }
+      }
+      return null;
+    }
+    return null;
+  }
+
+  function normalizeDateInput(val) {
+    const dt = parseDateValue(val);
+    if (!dt) return '';
+    const y = dt.getUTCFullYear();
+    const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(dt.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
   function getFieldRequirementDisplay(field, config) {
     const reqs = (config && config.requirements) || {};
     if (field.reqKey && reqs[field.reqKey] !== null && reqs[field.reqKey] !== undefined && reqs[field.reqKey] !== '') {
@@ -300,6 +341,14 @@
 
     if (field.reqKey && !field.reqType && reqs[field.reqKey]) {
       const expected = String(reqs[field.reqKey]).trim();
+      if (expected && field.type === 'date') {
+        const actualDt = parseDateValue(value);
+        const reqDt = parseDateValue(expected);
+        if (actualDt && reqDt) {
+          return actualDt.getTime() >= reqDt.getTime() ? 'pass' : 'warn';
+        }
+        return String(value).trim().toLowerCase() === expected.toLowerCase() ? 'pass' : 'warn';
+      }
       if (expected && field.type === 'text') {
         return String(value).trim().toLowerCase() === expected.toLowerCase() ? 'pass' : 'warn';
       }
@@ -316,6 +365,8 @@
     CONFIG_FIELDS,
     SECTIONS,
     toNum,
+    parseDateValue,
+    normalizeDateInput,
     getFieldRequirementDisplay,
     computeDerivedFields,
     assignRanks,

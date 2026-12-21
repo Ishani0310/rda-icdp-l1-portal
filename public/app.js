@@ -6,6 +6,7 @@
     getFieldRequirementDisplay,
     computeDerivedFields,
     evaluateFieldStatus,
+    normalizeDateInput,
     toNum
   } = window.L1Schema;
 
@@ -1208,6 +1209,12 @@
         inputHtml = `
           <input type="number" step="any" class="field-control" data-field-key="${escapeHtml(field.key)}" value="${escapeHtml(valAttr)}" placeholder="Enter number${field.unit ? ` (${escapeHtml(field.unit)})` : ''}" />
         `;
+      } else if (field.type === 'date') {
+        const dateVal = normalizeDateInput(rawVal);
+        inputHtml = `
+          <input type="date" class="field-control date-control" data-field-key="${escapeHtml(field.key)}" value="${escapeHtml(dateVal)}" ${field.required ? 'required' : ''} />
+          <button type="button" class="btn btn-sm btn-secondary date-clear-btn" data-clear-date-key="${escapeHtml(field.key)}" title="Clear date">Clear</button>
+        `;
       } else if (field.key === 'cidaRegNo' && !state.editingId) {
         inputHtml = `
           <input type="text" class="field-control" data-field-key="cidaRegNo" list="known-cida-list" value="${escapeHtml(rawVal ?? '')}" placeholder="Enter or pick CIDA Reg No. to auto-fill saved company details" required />
@@ -1230,11 +1237,13 @@
           ? `<div class="formatted-preview" data-preview-for="${escapeHtml(field.key)}">${
               toNum(rawVal) !== null ? `Formatted: ${formatNumber(rawVal)} ${escapeHtml(field.unit || '')}` : ''
             }</div>`
-          : field.formulaText
-            ? `<div class="formatted-preview">Formula: ${escapeHtml(field.formulaText)}</div>`
-            : field.hint
-              ? `<div class="formatted-preview">${escapeHtml(field.hint)}</div>`
-              : '';
+          : field.type === 'date' && rawVal && !normalizeDateInput(rawVal)
+            ? `<div class="formatted-preview">Previous value: "${escapeHtml(String(rawVal))}" — select a date above to update.</div>`
+            : field.formulaText
+              ? `<div class="formatted-preview">Formula: ${escapeHtml(field.formulaText)}</div>`
+              : field.hint
+                ? `<div class="formatted-preview">${escapeHtml(field.hint)}</div>`
+                : '';
 
       const extrasHtml =
         field.type === 'computed' || dupMode
@@ -1512,6 +1521,13 @@
         inputEl = `<textarea class="field-control" data-cfg-key="${escapeHtml(f.key)}" data-cfg-req="${f.reqKey ? '1' : '0'}">${escapeHtml(valStr)}</textarea>`;
       } else if (f.type === 'number') {
         inputEl = `<input type="number" step="any" class="field-control" data-cfg-key="${escapeHtml(f.key)}" data-cfg-req="${f.reqKey ? '1' : '0'}" value="${escapeHtml(valStr)}" />`;
+      } else if (f.type === 'date') {
+        const dateVal = normalizeDateInput(valStr);
+        const legacyAttr = valStr && !dateVal ? ` data-legacy-val="${escapeHtml(valStr)}"` : '';
+        inputEl = `
+          <input type="date" class="field-control date-control" data-cfg-key="${escapeHtml(f.key)}" data-cfg-req="${f.reqKey ? '1' : '0'}" value="${escapeHtml(dateVal)}"${legacyAttr} ${f.required ? 'required' : ''} />
+          <button type="button" class="btn btn-sm btn-secondary date-clear-btn" data-clear-cfg-date="${escapeHtml(f.key)}" title="Clear date">Clear</button>
+        `;
       } else {
         inputEl = `<input type="text" class="field-control" data-cfg-key="${escapeHtml(f.key)}" data-cfg-req="${f.reqKey ? '1' : '0'}" value="${escapeHtml(valStr)}" ${f.required ? 'required' : ''} />`;
       }
@@ -1521,7 +1537,9 @@
           ? `<div class="formatted-preview" data-cfg-preview="${escapeHtml(f.key)}">${
               toNum(val) !== null ? `Formatted: ${formatNumber(val)}` : ''
             }</div>`
-          : '';
+          : f.type === 'date' && valStr && !normalizeDateInput(valStr)
+            ? `<div class="formatted-preview">Previous value: "${escapeHtml(valStr)}" — select a date above to update.</div>`
+            : '';
 
       const autoSubBtn =
         f.key === 'engineerEstimateSubTotal1'
@@ -1560,10 +1578,14 @@
     inputs.forEach((el) => {
       const key = el.dataset.cfgKey;
       const isReq = el.dataset.cfgReq === '1';
+      const val =
+        el.type === 'date' && !el.value && el.dataset.legacyVal && el.dataset.touched !== '1'
+          ? el.dataset.legacyVal
+          : el.value;
       if (isReq) {
-        payload.requirements[key] = el.value;
+        payload.requirements[key] = val;
       } else {
-        payload[key] = el.value;
+        payload[key] = val;
       }
     });
 
@@ -3781,6 +3803,15 @@
   });
 
   els.formFieldsContainer.addEventListener('click', (e) => {
+    const clearKey = e.target && e.target.dataset && e.target.dataset.clearDateKey;
+    if (clearKey) {
+      const dateEl = els.formFieldsContainer.querySelector(`[data-field-key="${clearKey}"]`);
+      if (dateEl) dateEl.value = '';
+      state.isDirty = true;
+      state.formData[clearKey] = '';
+      refreshLiveCalculations();
+      return;
+    }
     if (e.target && e.target.id === 'cida-lookup-btn') {
       lookupAndAutofillCida(state.formData.cidaRegNo, true);
     } else if (e.target && e.target.id === 'open-existing-cida-btn') {
@@ -3798,10 +3829,12 @@
     }
   });
 
-  els.settingsFieldsContainer.addEventListener('input', (e) => {
+  function handleSettingsFieldChange(e) {
     const cfgKey = e.target.dataset.cfgKey;
     if (!cfgKey) return;
     state.isDirty = true;
+    e.target.dataset.touched = '1';
+    delete e.target.dataset.legacyVal;
     if (e.target.type === 'number') {
       const prev = els.settingsFieldsContainer.querySelector(`[data-cfg-preview="${cfgKey}"]`);
       if (prev) {
@@ -3809,9 +3842,23 @@
         prev.textContent = n !== null ? `Formatted: ${formatNumber(n)}` : '';
       }
     }
-  });
+  }
+
+  els.settingsFieldsContainer.addEventListener('input', handleSettingsFieldChange);
+  els.settingsFieldsContainer.addEventListener('change', handleSettingsFieldChange);
 
   els.settingsFieldsContainer.addEventListener('click', (e) => {
+    const clearCfgKey = e.target && e.target.dataset && e.target.dataset.clearCfgDate;
+    if (clearCfgKey) {
+      const dateEl = els.settingsFieldsContainer.querySelector(`[data-cfg-key="${clearCfgKey}"]`);
+      if (dateEl) {
+        dateEl.value = '';
+        dateEl.dataset.touched = '1';
+        delete dateEl.dataset.legacyVal;
+      }
+      state.isDirty = true;
+      return;
+    }
     if (!e.target || e.target.id !== 'auto-calc-est-btn') return;
     const getVal = (k) => {
       const el = els.settingsFieldsContainer.querySelector(`[data-cfg-key="${k}"]`);
