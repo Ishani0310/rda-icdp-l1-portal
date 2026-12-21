@@ -664,6 +664,28 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
     }).then((r) => r.json());
     assert.equal(staffReadThread.messages.length, 2);
 
+    // 5c-2. Staff can delete their own message (but cannot delete Admin's message); Admin can delete messages
+    const staffDelAdminMsg = await fetch(`${base}/api/messages/${adminReply.message.id}`, {
+      method: 'DELETE',
+      headers: staffHeaders
+    });
+    assert.equal(staffDelAdminMsg.status, 403);
+
+    const tempStaffMsg = await fetch(`${base}/api/messages/thread/${staffId}`, {
+      method: 'POST',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Temporary message to delete' })
+    }).then((r) => r.json());
+    const staffDelOwn = await fetch(`${base}/api/messages/${tempStaffMsg.message.id}`, {
+      method: 'DELETE',
+      headers: staffHeaders
+    });
+    assert.equal(staffDelOwn.status, 200);
+    const afterStaffDelete = await fetch(`${base}/api/messages/thread/${staffId}`, {
+      headers: staffHeaders
+    }).then((r) => r.json());
+    assert.equal(afterStaffDelete.messages.some((m) => m.id === tempStaffMsg.message.id), false);
+
     // 5d. Admin controls who Staff can message (block peer staff chat while allowing Admin, then block Admin chat)
     await fetch(`${base}/api/admin/users/${staffId}/permissions`, {
       method: 'PUT',

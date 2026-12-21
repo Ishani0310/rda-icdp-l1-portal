@@ -2367,16 +2367,20 @@
         htmlParts.push(`<div class="chat-date-divider">${escapeHtml(dayLabel)}</div>`);
       }
       const mine = m.senderId === myId;
+      const canDelete = mine || (state.user && state.user.role === 'admin');
       const timeStr = m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
       const who = mine ? 'You' : m.senderName || (m.senderRole === 'admin' ? 'Admin' : 'Staff');
       const isReadByOther = Boolean(m.readByRecipient);
       const receiptHtml = mine
         ? `<span class="chat-receipt">${isReadByOther ? '✓✓ Read' : '✓ Sent'}</span>`
         : '';
+      const delBtnHtml = canDelete
+        ? `<button type="button" class="chat-msg-del-btn" data-delete-msg-id="${escapeHtml(m.id)}" title="Delete message" aria-label="Delete message">🗑</button>`
+        : '';
       htmlParts.push(`
         <div class="chat-msg-row ${mine ? 'mine' : 'theirs'}">
           <div class="chat-msg-bubble">${escapeHtml(m.text)}</div>
-          <div class="chat-msg-meta">${escapeHtml(who)}${timeStr ? ` · ${escapeHtml(timeStr)}` : ''} ${receiptHtml}</div>
+          <div class="chat-msg-meta">${escapeHtml(who)}${timeStr ? ` · ${escapeHtml(timeStr)}` : ''} ${receiptHtml} ${delBtnHtml}</div>
         </div>
       `);
     }
@@ -3221,6 +3225,26 @@
     if (!btn) return;
     els.chatInput.value = btn.dataset.quickMsg || '';
     els.chatInput.focus();
+  });
+
+  els.chatThreadBody.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-delete-msg-id]');
+    if (!btn) return;
+    const msgId = btn.dataset.deleteMsgId;
+    if (!msgId) return;
+    if (!window.confirm('Delete this message?')) return;
+    try {
+      btn.disabled = true;
+      await api(`/api/messages/${encodeURIComponent(msgId)}`, { method: 'DELETE' });
+      state.activeMessages = (state.activeMessages || []).filter((m) => m.id !== msgId);
+      renderChatMessages();
+      await loadMessageSummary(true);
+      loadNotifications(true);
+      showToast('Message deleted.');
+    } catch (err) {
+      btn.disabled = false;
+      showToast(err.message, true);
+    }
   });
 
   els.chatForm.addEventListener('submit', async (e) => {

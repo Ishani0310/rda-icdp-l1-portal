@@ -2837,6 +2837,27 @@ textarea.field-control {
   color: var(--primary);
   font-weight: 700;
 }
+.chat-msg-del-btn {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  opacity: 0.7;
+  transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.chat-msg-row:hover .chat-msg-del-btn,
+.chat-msg-del-btn:focus-visible {
+  opacity: 1;
+}
+.chat-msg-del-btn:hover {
+  color: var(--danger);
+  background: #fee2e2;
+  opacity: 1;
+}
 .chat-quick-chips {
   display: flex;
   flex-wrap: wrap;

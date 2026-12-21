@@ -730,6 +730,24 @@ app.post('/api/messages/thread/:partnerId', requireAuth, async (req, res, next) 
   }
 });
 
+app.delete('/api/messages/:messageId', requireAuth, async (req, res, next) => {
+  try {
+    const result = await storage.deleteMessage({
+      messageId: req.params.messageId,
+      currentUser: req.user
+    });
+    res.json({ ok: true, id: result.id });
+  } catch (err) {
+    if (err && err.code === 'NOT_FOUND') {
+      return res.status(404).json({ error: err.message });
+    }
+    if (err && err.code === 'FORBIDDEN') {
+      return res.status(403).json({ error: err.message });
+    }
+    return next(err);
+  }
+});
+
 // CIDA Profile Lookup (Auto-fill non-changing company details across contracts)
 app.get('/api/contractors/cida-profiles', requireAuth, requirePermission('canRead'), async (req, res) => {
   try {
