@@ -41,9 +41,9 @@
     { key: 'bidValidityPeriod', reqKey: 'bidValidityPeriod', label: 'Required Bid Validity Period Date (Row 16)', type: 'date', group: 'L1 Requirement Benchmarks' },
     { key: 'avgAnnualTurnover', reqKey: 'avgAnnualTurnover', label: 'Minimum Average Annual Construction Turnover (Rs. Mn) (Row 23)', type: 'number', group: 'L1 Requirement Benchmarks' },
     { key: 'specificConstructionExp', reqKey: 'specificConstructionExp', label: 'Minimum Specific Construction Experience (Rs. Mn) (Row 24)', type: 'number', group: 'L1 Requirement Benchmarks' },
-    { key: 'keyActivityAsphalt', reqKey: 'keyActivityAsphalt', label: 'Minimum Asphalt Experience (m²/year) (Row 28)', type: 'number', group: 'L1 Requirement Benchmarks' },
-    { key: 'keyActivityConcrete', reqKey: 'keyActivityConcrete', label: 'Minimum Concrete Experience (m³/year) (Row 29)', type: 'number', group: 'L1 Requirement Benchmarks' },
-    { key: 'keyActivityABC', reqKey: 'keyActivityABC', label: 'Minimum ABC Experience (m³/year) (Row 30)', type: 'number', group: 'L1 Requirement Benchmarks' },
+    { key: 'keyActivityAsphalt', reqKey: 'keyActivityAsphalt', label: 'Minimum Asphalt Experience (m²/year) (Row 28)', type: 'number', group: 'L1 Requirement Benchmarks', hideWhenBridge: true },
+    { key: 'keyActivityConcrete', reqKey: 'keyActivityConcrete', label: 'Minimum Concrete Experience (m³/year) (Row 29)', type: 'number', group: 'L1 Requirement Benchmarks', hideWhenBridge: true },
+    { key: 'keyActivityABC', reqKey: 'keyActivityABC', label: 'Minimum ABC Experience (m³/year) (Row 30)', type: 'number', group: 'L1 Requirement Benchmarks', hideWhenBridge: true },
     { key: 'liquidAssetAvailable', reqKey: 'liquidAssetAvailable', label: 'Minimum Liquid Asset Available (Rs. Mn) (Row 43)', type: 'number', group: 'L1 Requirement Benchmarks' },
 
     { key: 'engineerEstimateWithPs', reqKey: 'engineerEstimateWithPs', label: "Engineer's Estimate with PS & Contingencies (Rs) (Row 71/72/76)", type: 'number', group: "Engineer's Estimate (Bid Price Comparison)" },
@@ -94,9 +94,9 @@
         { key: 'avgAnnualTurnover', row: 23, label: 'Average Annual Construction Turn Over (Rs. Mn) - FIN 3.2', reqKey: 'avgAnnualTurnover', reqType: 'min', type: 'number', unit: 'Rs. Mn' },
         { key: 'specificConstructionExp', row: 24, label: 'Specific Construction Experience - EXP 4.2(a) (Rs. Mn)', reqKey: 'specificConstructionExp', reqType: 'min', type: 'number', unit: 'Rs. Mn' },
         { key: 'specificExpES', row: 25, label: 'Specific Experience in Managing ES aspects', staticReq: 'EXP 4.2 (c)', type: 'select', options: ['Submitted', 'Not Submitted'], expectedText: 'Submitted' },
-        { key: 'keyActivityAsphalt', row: 28, groupTitle: 'Specific Construction Experience - Key Activities', label: '1. Asphalt (m²/year)', reqKey: 'keyActivityAsphalt', reqType: 'min', type: 'number', unit: 'm²/year' },
-        { key: 'keyActivityConcrete', row: 29, label: '1. Concrete (m³/year)', reqKey: 'keyActivityConcrete', reqType: 'min', type: 'number', unit: 'm³/year' },
-        { key: 'keyActivityABC', row: 30, label: '2. ABC (m³/year)', reqKey: 'keyActivityABC', reqType: 'min', type: 'number', unit: 'm³/year' }
+        { key: 'keyActivityAsphalt', row: 28, groupTitle: 'Specific Construction Experience - Key Activities', label: '1. Asphalt (m²/year)', reqKey: 'keyActivityAsphalt', reqType: 'min', type: 'number', unit: 'm²/year', hideWhenBridge: true },
+        { key: 'keyActivityConcrete', row: 29, label: '1. Concrete (m³/year)', reqKey: 'keyActivityConcrete', reqType: 'min', type: 'number', unit: 'm³/year', hideWhenBridge: true },
+        { key: 'keyActivityABC', row: 30, label: '2. ABC (m³/year)', reqKey: 'keyActivityABC', reqType: 'min', type: 'number', unit: 'm³/year', hideWhenBridge: true }
       ]
     },
     {
@@ -368,6 +368,20 @@
     return 'filled';
   }
 
+  function isBridgeSpecialty(data = {}, config = DEFAULT_CONFIG) {
+    const reqSpecialty = config && config.requirements ? config.requirements.specialty : '';
+    const enteredSpecialty = data && data.specialty ? data.specialty : '';
+    return /bridge/i.test(String(enteredSpecialty || '')) || /bridge/i.test(String(reqSpecialty || ''));
+  }
+
+  function isFieldVisibleForContext(field, data = {}, config = DEFAULT_CONFIG) {
+    if (!field) return false;
+    if (field.hideWhenBridge && isBridgeSpecialty(data, config)) {
+      return false;
+    }
+    return true;
+  }
+
   return {
     DEFAULT_CONFIG,
     CONFIG_FIELDS,
@@ -379,6 +393,8 @@
     getFieldRequirementDisplay,
     computeDerivedFields,
     assignRanks,
-    evaluateFieldStatus
+    evaluateFieldStatus,
+    isBridgeSpecialty,
+    isFieldVisibleForContext
   };
 }));

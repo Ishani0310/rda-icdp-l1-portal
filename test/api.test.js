@@ -1468,3 +1468,41 @@ test('Password change, recovery keys, and Admin-approved password reset security
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Bridge specialty hides key activities (Rows 28-30) in schema visibility helpers', () => {
+  const expSec = L1Schema.SECTIONS.find((s) => s.id === 'experience');
+  assert.ok(expSec);
+  const keyKeys = ['keyActivityAsphalt', 'keyActivityConcrete', 'keyActivityABC'];
+
+  // Non-bridge specialties show all Key Activities
+  assert.equal(L1Schema.isBridgeSpecialty({}, { requirements: {} }), false);
+  assert.equal(L1Schema.isBridgeSpecialty({ specialty: 'Highways' }, { requirements: { specialty: 'Roads' } }), false);
+  const nonBridgeVisible = expSec.fields.filter((f) =>
+    L1Schema.isFieldVisibleForContext(f, { specialty: 'Highways' }, { requirements: { specialty: 'Highways' } })
+  );
+  assert.equal(nonBridgeVisible.length, expSec.fields.length);
+  for (const k of keyKeys) {
+    assert.ok(nonBridgeVisible.some((f) => f.key === k));
+  }
+
+  // Bridge specialty in contractor form data hides Rows 28-30 (and CONFIG_FIELDS equivalents)
+  assert.equal(L1Schema.isBridgeSpecialty({ specialty: 'Bridge' }, { requirements: {} }), true);
+  assert.equal(L1Schema.isBridgeSpecialty({ specialty: 'bridges' }, { requirements: {} }), true);
+  const contractorBridgeVisible = expSec.fields.filter((f) =>
+    L1Schema.isFieldVisibleForContext(f, { specialty: 'Bridge' }, { requirements: {} })
+  );
+  assert.equal(contractorBridgeVisible.length, expSec.fields.length - 3);
+  for (const k of keyKeys) {
+    assert.equal(contractorBridgeVisible.some((f) => f.key === k), false);
+    const cfgField = L1Schema.CONFIG_FIELDS.find((cf) => cf.key === k);
+    assert.equal(L1Schema.isFieldVisibleForContext(cfgField, {}, { requirements: { specialty: 'Bridge' } }), false);
+    assert.equal(L1Schema.isFieldVisibleForContext(cfgField, {}, { requirements: { specialty: 'Highways' } }), true);
+  }
+
+  // Bridge specialty in contract requirements also hides Rows 28-30 even if contractor specialty is empty
+  assert.equal(L1Schema.isBridgeSpecialty({}, { requirements: { specialty: 'Bridge Construction' } }), true);
+  const contractBridgeVisible = expSec.fields.filter((f) =>
+    L1Schema.isFieldVisibleForContext(f, {}, { requirements: { specialty: 'Bridge' } })
+  );
+  assert.equal(contractBridgeVisible.length, expSec.fields.length - 3);
+});

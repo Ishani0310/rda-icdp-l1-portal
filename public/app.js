@@ -6,6 +6,7 @@
     getFieldRequirementDisplay,
     computeDerivedFields,
     evaluateFieldStatus,
+    isFieldVisibleForContext,
     normalizeDateInput,
     formatDateDMY,
     toNum
@@ -1379,8 +1380,11 @@
   }
 
   function renderSectionNav() {
+    const cfg = state.activeContract || DEFAULT_CONFIG;
     els.sectionNav.innerHTML = SECTIONS.map((sec, idx) => {
-      const editableFields = sec.fields.filter((f) => f.type !== 'computed');
+      const editableFields = sec.fields.filter(
+        (f) => f.type !== 'computed' && isFieldVisibleForContext(f, state.formData, cfg)
+      );
       const filled = editableFields.filter((f) => {
         const v = state.formData[f.key];
         return v !== null && v !== undefined && String(v).trim() !== '';
@@ -1426,6 +1430,9 @@
     const parts = [];
     for (const field of sec.fields) {
       if (dupMode && field.key !== 'cidaRegNo') {
+        continue;
+      }
+      if (!dupMode && !isFieldVisibleForContext(field, state.formData, cfg)) {
         continue;
       }
       if (field.groupTitle) {
@@ -1711,6 +1718,7 @@
     const cfg = state.activeContract || DEFAULT_CONFIG;
     const sectionsHtml = SECTIONS.map((sec) => {
       const rows = sec.fields
+        .filter((f) => isFieldVisibleForContext(f, c, cfg))
         .map((f) => {
           const val = c[f.key];
           let display = '—';
@@ -1856,8 +1864,11 @@
           ? `<div class="field-extras"><button type="button" id="auto-calc-est-btn" class="btn btn-sm btn-secondary">Auto-calculate from Estimate − Contingencies − Provisional Sum</button></div>`
           : '';
 
+      const settingsCfg = { requirements: reqs };
+      const isHiddenBridgeField = !isFieldVisibleForContext(f, {}, settingsCfg);
+
       html.push(`
-        <div class="field-card">
+        <div class="field-card${isHiddenBridgeField ? ' hidden' : ''}" data-cfg-card="${escapeHtml(f.key)}">
           <div class="field-head">
             <div class="field-label-wrap">
               <span class="field-label">${escapeHtml(f.label)}</span>
@@ -5750,6 +5761,16 @@
     state.isDirty = true;
     e.target.dataset.touched = '1';
     delete e.target.dataset.legacyVal;
+    if (cfgKey === 'specialty') {
+      const tempCfg = { requirements: { specialty: e.target.value } };
+      for (const cf of CONFIG_FIELDS) {
+        if (!cf.hideWhenBridge) continue;
+        const card = els.settingsFieldsContainer.querySelector(`[data-cfg-card="${cf.key}"]`);
+        if (card) {
+          card.classList.toggle('hidden', !isFieldVisibleForContext(cf, {}, tempCfg));
+        }
+      }
+    }
     if (e.target.type === 'number') {
       const prev = els.settingsFieldsContainer.querySelector(`[data-cfg-preview="${cfgKey}"]`);
       if (prev) {
