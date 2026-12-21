@@ -3098,7 +3098,8 @@
     els.messagesPageSub.textContent = 'Chat directly with Admin or other Staff members.';
 
     switchView('messages', options);
-    switchMessagesSubView(options.tab === 'calls' ? 'calls' : 'chats');
+    const targetSubView = options.tab || (options.skipHistory ? state.messagesSubView : 'chats');
+    switchMessagesSubView(targetSubView);
     await Promise.all([loadMessageSummary(true), loadCallHistory(true)]);
     renderCallHistory();
 
