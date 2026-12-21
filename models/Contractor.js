@@ -3,6 +3,12 @@ const mongoose = require('mongoose');
 const contractorSchema = new mongoose.Schema(
   {
     contractId: { type: String, required: true, index: true },
+    createdBy: {
+      id: { type: String, default: '' },
+      fullName: { type: String, default: '' },
+      email: { type: String, default: '' },
+      role: { type: String, default: '' }
+    },
     cidaRegNo: { type: String, required: true, trim: true },
     bidderName: { type: String, required: true, trim: true },
     address: { type: String, default: '' },

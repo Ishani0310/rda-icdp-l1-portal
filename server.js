@@ -58,6 +58,21 @@ function invalidateUserSessions(userId, exceptToken = '') {
   }
 }
 
+function formatActorLabel(user) {
+  if (!user) return 'Unknown User';
+  const name = user.fullName || user.email || 'User';
+  const role = user.role === 'admin' ? 'Admin' : 'Staff';
+  return user.email ? `${name} (${role} · ${user.email})` : `${name} (${role})`;
+}
+
+async function safeRecordActivity(event) {
+  try {
+    await storage.recordActivity(event);
+  } catch (_) {
+    // non-fatal
+  }
+}
+
 function checkResetRateLimit(req, email = '') {
   const ip = String(req.ip || req.socket?.remoteAddress || 'local');
   const cleanEmail = String(email || '').trim().toLowerCase() || '_anon_';
@@ -202,6 +217,12 @@ app.post('/api/auth/setup-admin', async (req, res, next) => {
     const publicUser = (keyResult && keyResult.user) || created;
     const sessionUser = { ...publicUser, source: 'db' };
     const token = createSession(sessionUser);
+    await safeRecordActivity({
+      type: 'login',
+      actorUser: sessionUser,
+      title: 'User Signed In',
+      message: `${formatActorLabel(sessionUser)} signed in (Initial Setup).`
+    });
     return res.status(201).json({
       ok: true,
       token,
@@ -284,6 +305,12 @@ app.post('/api/auth/login', async (req, res, next) => {
         source: 'env'
       };
       const token = createSession(envUser);
+      await safeRecordActivity({
+        type: 'login',
+        actorUser: envUser,
+        title: 'User Signed In',
+        message: `${formatActorLabel(envUser)} signed in.`
+      });
       return res.json({ ok: true, token, user: envUser });
     }
 
@@ -306,13 +333,19 @@ app.post('/api/auth/login', async (req, res, next) => {
 
     const sessionUser = { ...result.user, source: 'db' };
     const token = createSession(sessionUser);
+    await safeRecordActivity({
+      type: 'login',
+      actorUser: sessionUser,
+      title: 'User Signed In',
+      message: `${formatActorLabel(sessionUser)} signed in.`
+    });
     return res.json({ ok: true, token, user: sessionUser });
   } catch (err) {
     return next(err);
   }
 });
 
-app.post('/api/login', (req, res) => {
+app.post('/api/login', async (req, res) => {
   if (!APP_PASSWORD) {
     return res.status(400).json({ error: 'Please sign in with your email and password.' });
   }
@@ -331,6 +364,12 @@ app.post('/api/login', (req, res) => {
     source: 'env'
   };
   const token = createSession(user);
+  await safeRecordActivity({
+    type: 'login',
+    actorUser: user,
+    title: 'User Signed In',
+    message: `${formatActorLabel(user)} signed in.`
+  });
   return res.json({ ok: true, token, authRequired: true, user });
 });
 
@@ -372,7 +411,13 @@ app.put('/api/auth/profile', requireAuth, async (req, res, next) => {
   }
 });
 
-app.post('/api/auth/logout', requireAuth, (req, res) => {
+app.post('/api/auth/logout', requireAuth, async (req, res) => {
+  await safeRecordActivity({
+    type: 'logout',
+    actorUser: req.user,
+    title: 'User Signed Out',
+    message: `${formatActorLabel(req.user)} signed out.`
+  });
   activeSessions.delete(req.authToken);
   res.json({ ok: true });
 });
@@ -791,7 +836,14 @@ app.get('/api/contracts/:contractId', requireAuth, requirePermission('canRead'),
 
 app.post('/api/contracts', requireAuth, requirePermission('canCreate'), async (req, res) => {
   try {
-    const created = await storage.createContract(req.body || {});
+    const created = await storage.createContract(req.body || {}, req.user);
+    await safeRecordActivity({
+      type: 'contract_created',
+      actorUser: req.user,
+      title: 'New Contract Created',
+      message: `${formatActorLabel(req.user)} created Contract ${created.contractNumber}${created.project ? ` — ${created.project}` : ''}.`,
+      action: { type: 'contract', contractId: created.id }
+    });
     res.status(201).json({ contract: created });
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -843,7 +895,16 @@ app.get('/api/contracts/:contractId/contractors/:id', requireAuth, requirePermis
 
 app.post('/api/contracts/:contractId/contractors', requireAuth, requirePermission('canCreate'), async (req, res) => {
   try {
-    const created = await storage.createContractor(req.params.contractId, req.body || {});
+    const created = await storage.createContractor(req.params.contractId, req.body || {}, req.user);
+    const contract = await storage.getContract(req.params.contractId);
+    const contractLabel = contract ? ` under Contract ${contract.contractNumber}` : '';
+    await safeRecordActivity({
+      type: 'contractor_created',
+      actorUser: req.user,
+      title: 'New Contractor Added',
+      message: `${formatActorLabel(req.user)} added Contractor ${created.bidderName}${created.cidaRegNo ? ` (${created.cidaRegNo})` : ''}${contractLabel}.`,
+      action: { type: 'contractor', contractId: req.params.contractId, contractorId: created.id }
+    });
     res.status(201).json({ contractor: created });
   } catch (err) {
     res.status(400).json({ error: err.message });

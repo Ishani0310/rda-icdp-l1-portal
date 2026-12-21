@@ -2133,6 +2133,7 @@ textarea.field-control {
 }
 .notif-filter-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .notif-list {
@@ -2208,10 +2209,31 @@ textarea.field-control {
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+.notif-item-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.notif-actor-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.73rem;
+  font-weight: 700;
+  color: #14488a;
+  background: #eaf1fb;
+  border: 1px solid #bfdbfe;
+  padding: 2px 8px;
+  border-radius: 999px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .notif-item-time {
   font-size: 0.74rem;
   color: #64748b;
-  margin-top: 5px;
 }
 
 /* Sign Out Confirmation Modal */

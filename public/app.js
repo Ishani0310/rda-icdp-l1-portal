@@ -1382,6 +1382,7 @@
       state.isDirty = false;
       await loadContracts();
       await loadContractWorkspace(state.activeContractId);
+      await loadNotifications(true);
       switchView('list');
     } catch (err) {
       showToast(err.message, true);
@@ -1593,6 +1594,7 @@
       state.isDirty = false;
       await loadContracts();
       await openContractList(targetContractId);
+      await loadNotifications(true);
     } catch (err) {
       showToast(err.message, true);
     }
@@ -1973,7 +1975,8 @@
 
     const filtered = (state.notifications || []).filter((n) => {
       if (state.notifFilter === 'unread') return !readSet.has(n.id);
-      if (state.notifFilter === 'alert') return n.category === 'alert' || n.category === 'approval';
+      if (state.notifFilter === 'auth') return n.subtype === 'login' || n.subtype === 'logout';
+      if (state.notifFilter === 'entries') return n.subtype === 'contract_created' || n.subtype === 'contractor_created';
       return true;
     });
 
@@ -1990,10 +1993,20 @@
     els.notifList.innerHTML = filtered
       .map((n) => {
         const isUnread = !readSet.has(n.id);
-        const icon =
-          n.category === 'approval' ? '⏳' : n.category === 'message' ? '💬' : n.category === 'alert' ? '⚠️' : '📋';
+        let icon = '📋';
+        if (n.category === 'approval') icon = '⏳';
+        else if (n.category === 'message') icon = '💬';
+        else if (n.category === 'alert') icon = '⚠️';
+        else if (n.subtype === 'login') icon = '🔓';
+        else if (n.subtype === 'logout') icon = '🔒';
+        else if (n.subtype === 'contract_created') icon = '📁';
+        else if (n.subtype === 'contractor_created') icon = '👷';
         const sevCls = n.severity === 'high' ? 'sev-high' : n.severity === 'medium' ? 'sev-medium' : 'sev-info';
         const timeStr = formatRelativeTime(n.timestamp);
+        const actorRoleLabel = n.actorRole ? (n.actorRole === 'admin' ? 'Admin' : 'Staff') : '';
+        const actorText = n.actorName
+          ? `${n.actorName}${actorRoleLabel ? ` (${actorRoleLabel})` : ''}`
+          : '';
         return `
           <button type="button" class="notif-item ${isUnread ? 'unread' : ''}" data-notif-id="${escapeHtml(n.id)}">
             <span class="notif-item-icon ${sevCls}">${icon}</span>
@@ -2003,7 +2016,14 @@
                 ${isUnread ? '<span class="notif-unread-dot" aria-label="Unread"></span>' : ''}
               </div>
               <div class="notif-item-msg">${escapeHtml(n.message)}</div>
-              ${timeStr ? `<div class="notif-item-time">${escapeHtml(timeStr)}</div>` : ''}
+              ${
+                actorText || timeStr
+                  ? `<div class="notif-item-foot">
+                      ${actorText ? `<span class="notif-actor-pill">👤 By ${escapeHtml(actorText)}</span>` : '<span></span>'}
+                      ${timeStr ? `<span class="notif-item-time">${escapeHtml(timeStr)}</span>` : ''}
+                    </div>`
+                  : ''
+              }
             </div>
           </button>
         `;
@@ -2020,12 +2040,16 @@
     try {
       const res = await api('/api/notifications');
       const list = res.notifications || [];
+      const myId = state.user ? String(state.user.id || '') : '';
       if (silent && state.knownNotifIds.size > 0) {
-        const newUrgent = list.find(
-          (n) => (n.category === 'approval' || n.category === 'message') && !state.knownNotifIds.has(n.id)
+        const newEntry = list.find(
+          (n) =>
+            (n.subtype === 'contract_created' || n.subtype === 'contractor_created') &&
+            (!n.actorId || n.actorId !== myId) &&
+            !state.knownNotifIds.has(n.id)
         );
-        if (newUrgent) {
-          showToast(`${newUrgent.category === 'message' ? '💬' : '🔔'} ${newUrgent.title}: ${newUrgent.message}`);
+        if (newEntry) {
+          showToast(`🔔 ${newEntry.title}: ${newEntry.message}`);
         }
       }
       state.notifications = list;
@@ -2098,23 +2122,28 @@
     updateNotifBadges();
     renderNotifications();
 
+    const act = item.action || {};
+    if (act.type === 'none') {
+      return;
+    }
     if (!confirmDiscardIfDirty()) return;
     closeNotifDrawer();
 
-    const act = item.action || {};
     if (act.type === 'users') {
-      await openUsersView();
+      if (state.user && state.user.role === 'admin') await openUsersView();
     } else if (act.type === 'messages') {
       await openMessagesView(act.partnerId || act.staffId || null);
     } else if (act.type === 'contract' && act.contractId) {
-      await openContractList(act.contractId);
+      if (hasPermission('canRead')) await openContractList(act.contractId);
     } else if (act.type === 'settings' && act.contractId) {
       state.activeContractId = act.contractId;
       state.activeContract = state.contracts.find((c) => c.id === act.contractId) || null;
       openSettings(act.contractId);
     } else if (act.type === 'contractor' && act.contractId && act.contractorId) {
-      await loadContractWorkspace(act.contractId);
-      openSummary(act.contractorId);
+      if (hasPermission('canRead')) {
+        await loadContractWorkspace(act.contractId);
+        openSummary(act.contractorId);
+      }
     }
   }
 

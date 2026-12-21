@@ -6,6 +6,12 @@ const contractConfigSchema = new mongoose.Schema(
     project: { type: String, default: '' },
     roadTitle: { type: String, default: '' },
     sheetTitle: { type: String, default: 'RESPONSIVENESS CHECK (L1)' },
+    createdBy: {
+      id: { type: String, default: '' },
+      fullName: { type: String, default: '' },
+      email: { type: String, default: '' },
+      role: { type: String, default: '' }
+    },
     requirements: {
       specialty: { type: String, default: '' },
       bidSecurityAmount: { type: Number, default: null },

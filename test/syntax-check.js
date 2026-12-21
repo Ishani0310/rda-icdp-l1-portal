@@ -9,6 +9,7 @@ const files = [
   'models/ContractorProfile.js',
   'models/User.js',
   'models/Message.js',
+  'models/ActivityLog.js',
   'public/l1-schema.js',
   'public/app.js',
   'scripts/reset-password.js'

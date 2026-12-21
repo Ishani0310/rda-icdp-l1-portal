@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=22" />
+  <link rel="stylesheet" href="/styles.css?v=25" />
 </head>
 
 <body>
@@ -930,7 +930,7 @@
       <div class="notif-drawer-head">
         <div>
           <h3>Notifications <span id="notif-unread-pill" class="pill pill-warn hidden">0 new</span></h3>
-          <p class="muted">Account requests, CIDA alerts, and recent evaluation updates.</p>
+          <p class="muted">Login/logout activity, new contracts, and new contractors.</p>
         </div>
         <button id="notif-close-btn" type="button" class="btn btn-sm btn-secondary" aria-label="Close notifications">✕</button>
       </div>
@@ -938,13 +938,14 @@
         <div class="notif-filter-tabs">
           <button type="button" class="btn btn-sm btn-primary" data-notif-filter="all">All</button>
           <button type="button" class="btn btn-sm btn-secondary" data-notif-filter="unread">Unread</button>
-          <button type="button" class="btn btn-sm btn-secondary" data-notif-filter="alert">Alerts</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-notif-filter="auth">Login/Logout</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-notif-filter="entries">Contracts</button>
         </div>
         <button id="notif-mark-all-btn" type="button" class="btn btn-sm btn-link">Mark all read</button>
       </div>
       <div id="notif-list" class="notif-list"></div>
       <div id="notif-empty" class="empty-state hidden">
-        <p>You're all caught up — no notifications to display.</p>
+        <p>No activity notifications to display.</p>
       </div>
     </aside>
 
@@ -1057,7 +1058,7 @@
   </div>
 
   <script src="/l1-schema.js?v=3"></script>
-  <script src="/app.js?v=22"></script>
+  <script src="/app.js?v=25"></script>
 </body>
 
 </html>

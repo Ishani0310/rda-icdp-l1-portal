@@ -455,13 +455,16 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
     const pendingLoginJson = await pendingLogin.json();
     assert.equal(pendingLoginJson.code, 'PENDING_APPROVAL');
 
-    // 4. Admin sees pending user in list and notifications, then approves
+    // 4. Admin sees pending user in list and dashboard (notifications remain focused on activity only), then approves
     const listRes = await fetch(`${base}/api/admin/users`, { headers: adminHeaders }).then((r) => r.json());
     assert.equal(listRes.counts.pending, 1);
 
+    const dashRes = await fetch(`${base}/api/dashboard`, { headers: adminHeaders }).then((r) => r.json());
+    assert.equal(dashRes.totals.pendingApprovals, 1);
+
     const adminNotifs = await fetch(`${base}/api/notifications`, { headers: adminHeaders }).then((r) => r.json());
     assert.equal(adminNotifs.ok, true);
-    assert.equal(adminNotifs.notifications.some((n) => n.category === 'approval' && n.id === `approval:${staffId}`), true);
+    assert.equal(adminNotifs.notifications.some((n) => n.category === 'approval'), false);
 
     const approveRes = await fetch(`${base}/api/admin/users/${staffId}/approve`, {
       method: 'POST',
@@ -594,6 +597,25 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
       200
     );
 
+    // 5b-2. Activity Notifications (login, logout, new contract, new contractor)
+    const notifContract = await fetch(`${base}/api/contracts`, {
+      method: 'POST',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contractNumber: 'NOTIF-01', project: 'Bridge Rehabilitation' })
+    }).then((r) => r.json());
+    const notifCid = notifContract.contract.id;
+
+    const notifContractor = await fetch(`${base}/api/contracts/${notifCid}/contractors`, {
+      method: 'POST',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        cidaRegNo: 'CIDA-NOTIF-1',
+        bidderName: 'Alpha Builders Pvt Ltd',
+        qualification: 'Responsive'
+      })
+    }).then((r) => r.json());
+    assert.ok(notifContractor.contractor && notifContractor.contractor.id);
+
     // 5c. Team Direct Messaging (Staff <-> Admin AND Staff <-> Staff, private per pair)
     const staff2Reg = await fetch(`${base}/api/auth/register`, {
       method: 'POST',
@@ -641,7 +663,63 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
     assert.equal(adminThreadsBefore.totalUnread, 1);
 
     const adminMsgNotifs = await fetch(`${base}/api/notifications`, { headers: adminHeaders }).then((r) => r.json());
-    assert.equal(adminMsgNotifs.notifications.some((n) => n.category === 'message'), true);
+    assert.equal(
+      adminMsgNotifs.notifications.every((n) =>
+        ['login', 'logout', 'contract_created', 'contractor_created'].includes(n.subtype)
+      ),
+      true
+    );
+    assert.equal(
+      adminMsgNotifs.notifications.some((n) => n.subtype === 'login' && n.message.includes('kamal@rda.gov.lk')),
+      true
+    );
+    assert.equal(
+      adminMsgNotifs.notifications.some(
+        (n) => n.subtype === 'contract_created' && n.message.includes('NOTIF-01') && n.actorName === 'Nimal Perera Updated'
+      ),
+      true
+    );
+    assert.equal(
+      adminMsgNotifs.notifications.some(
+        (n) =>
+          n.subtype === 'contractor_created' &&
+          n.message.includes('Alpha Builders Pvt Ltd') &&
+          n.actorName === 'Nimal Perera Updated'
+      ),
+      true
+    );
+
+    // Staff notifications show New Contract, New Contractor, and Staff's own login — NOT other users' login/logout
+    const staff1Notifs = await fetch(`${base}/api/notifications`, { headers: staffHeaders }).then((r) => r.json());
+    assert.equal(
+      staff1Notifs.notifications.some((n) => n.subtype === 'login' && n.message.includes('nimal@rda.gov.lk')),
+      true
+    );
+    assert.equal(
+      staff1Notifs.notifications.some((n) => n.subtype === 'login' && n.message.includes('kamal@rda.gov.lk')),
+      false
+    );
+    assert.equal(
+      staff1Notifs.notifications.some((n) => n.subtype === 'contract_created' && n.message.includes('NOTIF-01')),
+      true
+    );
+
+    // Logout logs User Signed Out activity visible to Admin
+    const staff2LogoutRes = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: staff2Headers });
+    assert.equal(staff2LogoutRes.status, 200);
+    const adminAfterLogoutNotifs = await fetch(`${base}/api/notifications`, { headers: adminHeaders }).then((r) => r.json());
+    assert.equal(
+      adminAfterLogoutNotifs.notifications.some((n) => n.subtype === 'logout' && n.message.includes('kamal@rda.gov.lk')),
+      true
+    );
+
+    // Log Staff 2 back in so remaining peer-messaging checks work with a valid token
+    const staff2Relogin = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'kamal@rda.gov.lk', password: 'kamal-pass-123' })
+    }).then((r) => r.json());
+    staff2Headers.Authorization = `Bearer ${staff2Relogin.token}`;
 
     const adminReadThread = await fetch(`${base}/api/messages/thread/${staffId}`, {
       headers: adminHeaders
@@ -919,8 +997,11 @@ test('Password change, recovery keys, and Admin-approved password reset security
     });
     assert.equal(staffReq.status, 200);
 
-    const adminNotifs = await fetch(`${base}/api/notifications`, { headers: adminHeaders }).then((r) => r.json());
-    assert.equal(adminNotifs.notifications.some((n) => n.title === 'Password Reset Requested'), true);
+    const usersWithResetReq = await fetch(`${base}/api/admin/users`, { headers: adminHeaders }).then((r) => r.json());
+    assert.equal(
+      usersWithResetReq.users.some((u) => u.id === staffId && u.passwordResetStatus === 'pending'),
+      true
+    );
 
     // Admin issues a one-time reset code
     const issuedRes = await fetch(`${base}/api/admin/users/${staffId}/issue-reset-code`, {
