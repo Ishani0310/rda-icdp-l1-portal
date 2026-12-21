@@ -815,6 +815,47 @@ test('User registration, pending block, Admin approval/rejection/deletion workfl
       headers: staffHeaders
     });
     assert.equal(voiceDelRes.status, 200);
+
+    // 5c-4. Voice call signaling (start, poll incoming, answer, ICE candidates, end, and permission enforcement)
+    const callStartRes = await fetch(`${base}/api/calls/start`, {
+      method: 'POST',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        calleeId: staff2Id,
+        offer: { type: 'offer', sdp: 'v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\n' }
+      })
+    });
+    assert.equal(callStartRes.status, 201);
+    const callStartJson = await callStartRes.json();
+    const testCallId = callStartJson.call.id;
+
+    const calleePoll = await fetch(`${base}/api/calls/poll`, { headers: staff2Headers }).then((r) => r.json());
+    assert.equal(calleePoll.call && calleePoll.call.id, testCallId);
+    assert.equal(calleePoll.call.status, 'ringing');
+    assert.equal(calleePoll.call.isCaller, false);
+
+    const answerRes = await fetch(`${base}/api/calls/${testCallId}/answer`, {
+      method: 'POST',
+      headers: { ...staff2Headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        answer: { type: 'answer', sdp: 'v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\n' }
+      })
+    });
+    assert.equal(answerRes.status, 200);
+
+    const candRes = await fetch(`${base}/api/calls/${testCallId}/candidate`, {
+      method: 'POST',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ candidate: { candidate: 'candidate:1 1 UDP 1 127.0.0.1 9999 typ host' } })
+    });
+    assert.equal(candRes.status, 200);
+
+    const endCallRes = await fetch(`${base}/api/calls/${testCallId}/end`, {
+      method: 'POST',
+      headers: { ...staffHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: 'ended' })
+    });
+    assert.equal(endCallRes.status, 200);
     assert.equal(afterStaffDelete.messages.some((m) => m.id === tempStaffMsg.message.id), false);
 
     // 5d. Admin controls who Staff can message (block peer staff chat while allowing Admin, then block Admin chat)

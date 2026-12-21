@@ -182,9 +182,19 @@
     chatPartnerName: document.getElementById('chat-partner-name'),
     chatPartnerSub: document.getElementById('chat-partner-sub'),
     chatPermControls: document.getElementById('chat-perm-controls'),
+    chatCallBtn: document.getElementById('chat-call-btn'),
     chatToggleMsgAdmin: document.getElementById('chat-toggle-msg-admin'),
     chatToggleMsgStaff: document.getElementById('chat-toggle-msg-staff'),
     chatOpenAllPermsBtn: document.getElementById('chat-open-all-perms-btn'),
+    callOverlay: document.getElementById('call-overlay'),
+    callPartnerAvatar: document.getElementById('call-partner-avatar'),
+    callPartnerName: document.getElementById('call-partner-name'),
+    callStatusText: document.getElementById('call-status-text'),
+    callAcceptBtn: document.getElementById('call-accept-btn'),
+    callDeclineBtn: document.getElementById('call-decline-btn'),
+    callMuteBtn: document.getElementById('call-mute-btn'),
+    callHangupBtn: document.getElementById('call-hangup-btn'),
+    callRemoteAudio: document.getElementById('call-remote-audio'),
     chatThreadBody: document.getElementById('chat-thread-body'),
     chatEmpty: document.getElementById('chat-empty'),
     chatQuickChips: document.getElementById('chat-quick-chips'),
@@ -2109,10 +2119,12 @@
       clearInterval(state.notifTimer);
       state.notifTimer = null;
     }
+    if (typeof stopCallPolling === 'function') stopCallPolling();
   }
 
   function startNotifPolling() {
     stopNotifPolling();
+    if (typeof startCallPolling === 'function') startCallPolling();
     state.notifTimer = setInterval(async () => {
       if (!state.token) return;
       loadNotifications(true);
@@ -2358,6 +2370,7 @@
       els.chatPartnerName.textContent = 'Select a Team Member';
       els.chatPartnerSub.textContent = 'Choose Admin or a Staff colleague on the left to chat.';
       els.chatForm.classList.add('hidden');
+      if (els.chatCallBtn) els.chatCallBtn.classList.add('hidden');
       if (els.chatReadonlyNotice) els.chatReadonlyNotice.classList.add('hidden');
       if (els.chatPermControls) els.chatPermControls.classList.add('hidden');
       renderQuickChips();
@@ -2374,6 +2387,9 @@
     const canSendHere = thread.canSend !== false;
     els.chatInput.placeholder = `Message ${thread.title}...`;
     els.chatForm.classList.toggle('hidden', !canSendHere);
+    if (els.chatCallBtn) {
+      els.chatCallBtn.classList.toggle('hidden', !canSendHere);
+    }
     if (els.chatReadonlyNotice) {
       els.chatReadonlyNotice.classList.toggle('hidden', canSendHere);
     }
@@ -3066,6 +3082,7 @@
 
   async function performSignOut() {
     if (typeof cancelVoiceRecording === 'function') cancelVoiceRecording();
+    if (typeof cleanupActiveCall === 'function') cleanupActiveCall(true);
     if (state.token) {
       fetch('/api/auth/logout', {
         method: 'POST',
@@ -3535,6 +3552,399 @@
       els.chatInput.focus();
     }
   });
+
+  // WebRTC Voice Calls from Chat
+  const CALL_ICE_CONFIG = {
+    iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }]
+  };
+  const callSession = {
+    callId: null,
+    status: 'idle',
+    isCaller: false,
+    partner: null,
+    offer: null,
+    pc: null,
+    localStream: null,
+    muted: false,
+    pendingOutgoingCandidates: [],
+    appliedRemoteCandidates: new Set(),
+    remoteDescriptionSet: false,
+    pollTimer: null,
+    pollIntervalMs: 2200,
+    durationTimer: null,
+    connectedAt: 0,
+    ringTimer: null,
+    audioCtx: null,
+    handledEndedIds: new Set()
+  };
+
+  function stopRingTone() {
+    if (callSession.ringTimer) {
+      clearInterval(callSession.ringTimer);
+      callSession.ringTimer = null;
+    }
+  }
+
+  function playSingleBeep() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!callSession.audioCtx) callSession.audioCtx = new Ctx();
+      if (callSession.audioCtx.state === 'suspended') {
+        callSession.audioCtx.resume().catch(() => {});
+      }
+      const now = callSession.audioCtx.currentTime;
+      const osc = callSession.audioCtx.createOscillator();
+      const gain = callSession.audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, now);
+      osc.frequency.setValueAtTime(880, now + 0.16);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+      osc.connect(gain);
+      gain.connect(callSession.audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.4);
+    } catch {
+      // ignore Web Audio autoplay restrictions
+    }
+  }
+
+  function startRingTone() {
+    stopRingTone();
+    playSingleBeep();
+    callSession.ringTimer = setInterval(playSingleBeep, 2000);
+  }
+
+  function renderCallOverlay() {
+    if (!els.callOverlay) return;
+    if (callSession.status === 'idle') {
+      els.callOverlay.classList.add('hidden');
+      return;
+    }
+    els.callOverlay.classList.remove('hidden');
+    const p = callSession.partner || {};
+    renderAvatarInto(els.callPartnerAvatar, p, p.fullName, p.email);
+    els.callPartnerName.textContent = p.fullName || 'Team Member';
+
+    const isIncoming = callSession.status === 'incoming';
+    const isCalling = callSession.status === 'calling';
+    const isActive = callSession.status === 'active' || callSession.status === 'connecting';
+
+    els.callAcceptBtn.classList.toggle('hidden', !isIncoming);
+    els.callDeclineBtn.classList.toggle('hidden', !isIncoming);
+    els.callMuteBtn.classList.toggle('hidden', !isActive);
+    els.callHangupBtn.classList.toggle('hidden', isIncoming);
+    els.callMuteBtn.textContent = callSession.muted ? '🔇 Unmute' : '🎙️ Mute';
+
+    if (isIncoming) {
+      els.callStatusText.textContent = 'Incoming voice call…';
+    } else if (isCalling) {
+      els.callStatusText.textContent = 'Calling… (waiting for answer)';
+    } else if (callSession.status === 'connecting') {
+      els.callStatusText.textContent = 'Connecting audio…';
+    } else if (callSession.status === 'active') {
+      const elapsed = callSession.connectedAt ? Math.floor((Date.now() - callSession.connectedAt) / 1000) : 0;
+      els.callStatusText.textContent = `In Call · ${formatRecTime(elapsed)}`;
+    }
+  }
+
+  function setCallPollCadence(ms) {
+    if (!state.token) return;
+    if (callSession.pollIntervalMs === ms && callSession.pollTimer) return;
+    if (callSession.pollTimer) clearInterval(callSession.pollTimer);
+    callSession.pollIntervalMs = ms;
+    callSession.pollTimer = setInterval(pollCallState, ms);
+  }
+
+  function stopCallPolling() {
+    if (callSession.pollTimer) {
+      clearInterval(callSession.pollTimer);
+      callSession.pollTimer = null;
+    }
+  }
+
+  function startCallPolling() {
+    stopCallPolling();
+    setCallPollCadence(2200);
+    pollCallState();
+  }
+
+  function cleanupActiveCall(silent = false) {
+    stopRingTone();
+    if (callSession.durationTimer) {
+      clearInterval(callSession.durationTimer);
+      callSession.durationTimer = null;
+    }
+    if (callSession.pc) {
+      try {
+        callSession.pc.ontrack = null;
+        callSession.pc.onicecandidate = null;
+        callSession.pc.onconnectionstatechange = null;
+        callSession.pc.close();
+      } catch {}
+      callSession.pc = null;
+    }
+    if (callSession.localStream) {
+      callSession.localStream.getTracks().forEach((t) => t.stop());
+      callSession.localStream = null;
+    }
+    if (els.callRemoteAudio) {
+      els.callRemoteAudio.srcObject = null;
+    }
+    callSession.callId = null;
+    callSession.status = 'idle';
+    callSession.isCaller = false;
+    callSession.partner = null;
+    callSession.offer = null;
+    callSession.muted = false;
+    callSession.pendingOutgoingCandidates = [];
+    callSession.appliedRemoteCandidates = new Set();
+    callSession.remoteDescriptionSet = false;
+    callSession.connectedAt = 0;
+    renderCallOverlay();
+    if (!silent && state.token) {
+      setCallPollCadence(2200);
+    }
+  }
+
+  function setupPeerConnection() {
+    if (typeof RTCPeerConnection === 'undefined') {
+      throw new Error('Voice calling is not supported in this browser.');
+    }
+    const pc = new RTCPeerConnection(CALL_ICE_CONFIG);
+    if (callSession.localStream) {
+      callSession.localStream.getTracks().forEach((track) => {
+        pc.addTrack(track, callSession.localStream);
+      });
+    }
+    pc.ontrack = (event) => {
+      if (els.callRemoteAudio && event.streams && event.streams[0]) {
+        els.callRemoteAudio.srcObject = event.streams[0];
+        els.callRemoteAudio.play().catch(() => {});
+      }
+    };
+    pc.onicecandidate = (event) => {
+      if (!event.candidate) return;
+      const cand = event.candidate.toJSON ? event.candidate.toJSON() : event.candidate;
+      if (callSession.callId) {
+        api(`/api/calls/${encodeURIComponent(callSession.callId)}/candidate`, {
+          method: 'POST',
+          body: JSON.stringify({ candidate: cand })
+        }).catch(() => {});
+      } else {
+        callSession.pendingOutgoingCandidates.push(cand);
+      }
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected') {
+        callSession.status = 'active';
+        if (!callSession.connectedAt) callSession.connectedAt = Date.now();
+        if (!callSession.durationTimer) {
+          callSession.durationTimer = setInterval(renderCallOverlay, 1000);
+        }
+        renderCallOverlay();
+      } else if (pc.connectionState === 'failed') {
+        showToast('Call connection failed (network/firewall blocked peer audio).', true);
+        endCurrentCall('ended');
+      }
+    };
+    callSession.pc = pc;
+    return pc;
+  }
+
+  async function flushRemoteCandidates(candidates) {
+    if (!callSession.pc || !callSession.remoteDescriptionSet || !Array.isArray(candidates)) return;
+    for (const c of candidates) {
+      const key = JSON.stringify(c);
+      if (callSession.appliedRemoteCandidates.has(key)) continue;
+      callSession.appliedRemoteCandidates.add(key);
+      try {
+        await callSession.pc.addIceCandidate(new RTCIceCandidate(c));
+      } catch {
+        // ignore stale ICE candidates
+      }
+    }
+  }
+
+  async function startVoiceCall() {
+    if (callSession.status !== 'idle') {
+      showToast('You already have an active call.', true);
+      return;
+    }
+    const partnerId = state.activeMessageStaffId;
+    const thread = (state.messageThreads || []).find((t) => (t.partnerId || t.staffId) === partnerId);
+    if (!partnerId || !thread) {
+      showToast('Select a conversation to call.', true);
+      return;
+    }
+    if (thread.canSend === false) {
+      showToast('Calling this user is disabled by Admin permissions.', true);
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof RTCPeerConnection === 'undefined') {
+      showToast('Voice calls require localhost or HTTPS with microphone access.', true);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      callSession.localStream = stream;
+      callSession.isCaller = true;
+      callSession.partner = { fullName: thread.title, email: thread.subtitle, avatarUrl: thread.avatarUrl };
+      callSession.status = 'calling';
+      renderCallOverlay();
+
+      const pc = setupPeerConnection();
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+
+      const res = await api('/api/calls/start', {
+        method: 'POST',
+        body: JSON.stringify({
+          calleeId: partnerId,
+          offer: { type: offer.type, sdp: offer.sdp }
+        })
+      });
+      callSession.callId = res.call.id;
+      for (const cand of callSession.pendingOutgoingCandidates) {
+        api(`/api/calls/${encodeURIComponent(callSession.callId)}/candidate`, {
+          method: 'POST',
+          body: JSON.stringify({ candidate: cand })
+        }).catch(() => {});
+      }
+      callSession.pendingOutgoingCandidates = [];
+      startRingTone();
+      setCallPollCadence(650);
+    } catch (err) {
+      cleanupActiveCall();
+      showToast(err.message || 'Could not start call. Check microphone permission.', true);
+    }
+  }
+
+  async function acceptIncomingCall() {
+    if (callSession.status !== 'incoming' || !callSession.callId || !callSession.offer) return;
+    stopRingTone();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      callSession.localStream = stream;
+      callSession.status = 'connecting';
+      renderCallOverlay();
+
+      const pc = setupPeerConnection();
+      await pc.setRemoteDescription(new RTCSessionDescription(callSession.offer));
+      callSession.remoteDescriptionSet = true;
+
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+
+      const res = await api(`/api/calls/${encodeURIComponent(callSession.callId)}/answer`, {
+        method: 'POST',
+        body: JSON.stringify({ answer: { type: answer.type, sdp: answer.sdp } })
+      });
+      callSession.connectedAt = Date.now();
+      callSession.status = 'active';
+      if (!callSession.durationTimer) {
+        callSession.durationTimer = setInterval(renderCallOverlay, 1000);
+      }
+      await flushRemoteCandidates(res.call && res.call.remoteCandidates);
+      renderCallOverlay();
+      setCallPollCadence(900);
+    } catch (err) {
+      showToast(err.message || 'Could not answer call.', true);
+      await endCurrentCall('ended');
+    }
+  }
+
+  async function endCurrentCall(reason = 'ended') {
+    const cid = callSession.callId;
+    cleanupActiveCall();
+    if (cid && state.token) {
+      await api(`/api/calls/${encodeURIComponent(cid)}/end`, {
+        method: 'POST',
+        body: JSON.stringify({ reason })
+      }).catch(() => {});
+    }
+  }
+
+  async function pollCallState() {
+    if (!state.token) return;
+    try {
+      const res = await api('/api/calls/poll');
+      const call = res && res.call;
+      if (!call) {
+        if (callSession.status !== 'idle') {
+          cleanupActiveCall();
+        }
+        return;
+      }
+
+      if (call.status === 'ended') {
+        if (!callSession.handledEndedIds.has(call.id)) {
+          callSession.handledEndedIds.add(call.id);
+          if (callSession.callId === call.id) {
+            const msg =
+              call.endReason === 'declined'
+                ? 'Call was declined.'
+                : call.endReason === 'missed'
+                  ? 'Call was not answered.'
+                  : 'Call ended.';
+            showToast(msg);
+          }
+        }
+        if (callSession.callId === call.id) {
+          cleanupActiveCall();
+        }
+        return;
+      }
+
+      if (call.status === 'ringing' && !call.isCaller && callSession.status === 'idle') {
+        callSession.callId = call.id;
+        callSession.status = 'incoming';
+        callSession.isCaller = false;
+        callSession.partner = call.caller;
+        callSession.offer = call.offer;
+        startRingTone();
+        renderCallOverlay();
+        setCallPollCadence(700);
+        return;
+      }
+
+      if (call.id === callSession.callId) {
+        if (call.status === 'active' && call.isCaller && call.answer && !callSession.remoteDescriptionSet && callSession.pc) {
+          stopRingTone();
+          callSession.status = 'active';
+          callSession.connectedAt = Date.now();
+          if (!callSession.durationTimer) {
+            callSession.durationTimer = setInterval(renderCallOverlay, 1000);
+          }
+          await callSession.pc.setRemoteDescription(new RTCSessionDescription(call.answer));
+          callSession.remoteDescriptionSet = true;
+          renderCallOverlay();
+          setCallPollCadence(900);
+        }
+        if (callSession.remoteDescriptionSet) {
+          await flushRemoteCandidates(call.remoteCandidates);
+        }
+      }
+    } catch {
+      // background call poll errors are non-fatal
+    }
+  }
+
+  if (els.chatCallBtn) els.chatCallBtn.addEventListener('click', startVoiceCall);
+  if (els.callAcceptBtn) els.callAcceptBtn.addEventListener('click', acceptIncomingCall);
+  if (els.callDeclineBtn) els.callDeclineBtn.addEventListener('click', () => endCurrentCall('declined'));
+  if (els.callHangupBtn) els.callHangupBtn.addEventListener('click', () => endCurrentCall('ended'));
+  if (els.callMuteBtn) {
+    els.callMuteBtn.addEventListener('click', () => {
+      if (!callSession.localStream) return;
+      callSession.muted = !callSession.muted;
+      callSession.localStream.getAudioTracks().forEach((t) => {
+        t.enabled = !callSession.muted;
+      });
+      renderCallOverlay();
+    });
+  }
   if (els.notifRefreshBtn) {
     els.notifRefreshBtn.addEventListener('click', async () => {
       els.notifRefreshBtn.disabled = true;

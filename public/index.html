@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=29" />
+  <link rel="stylesheet" href="/styles.css?v=30" />
 </head>
 
 <body>
@@ -885,16 +885,19 @@
                     <div id="chat-partner-sub" class="chat-partner-sub">Direct support &amp; access requests</div>
                   </div>
                 </div>
-                <div id="chat-perm-controls" class="chat-perm-controls hidden">
-                  <label class="chat-perm-pill" title="Allow this staff member to message Admin">
-                    <input id="chat-toggle-msg-admin" type="checkbox" />
-                    <span>💬 Msg Admin</span>
-                  </label>
-                  <label class="chat-perm-pill" title="Allow this staff member to message other Staff">
-                    <input id="chat-toggle-msg-staff" type="checkbox" />
-                    <span>👥 Msg Staff</span>
-                  </label>
-                  <button id="chat-open-all-perms-btn" type="button" class="btn btn-sm btn-secondary" title="Open full permissions">⚙ All</button>
+                <div class="chat-header-actions">
+                  <button id="chat-call-btn" type="button" class="btn btn-sm chat-call-btn hidden" title="Start voice call">📞 Call</button>
+                  <div id="chat-perm-controls" class="chat-perm-controls hidden">
+                    <label class="chat-perm-pill" title="Allow this staff member to message Admin">
+                      <input id="chat-toggle-msg-admin" type="checkbox" />
+                      <span>💬 Msg Admin</span>
+                    </label>
+                    <label class="chat-perm-pill" title="Allow this staff member to message other Staff">
+                      <input id="chat-toggle-msg-staff" type="checkbox" />
+                      <span>👥 Msg Staff</span>
+                    </label>
+                    <button id="chat-open-all-perms-btn" type="button" class="btn btn-sm btn-secondary" title="Open full permissions">⚙ All</button>
+                  </div>
                 </div>
               </div>
 
@@ -1054,6 +1057,26 @@
       </div>
     </div>
 
+    <!-- Floating Voice Call Overlay (Incoming / Outgoing / In Call) -->
+    <div id="call-overlay" class="call-overlay hidden no-print" role="dialog" aria-label="Voice Call">
+      <div class="call-card">
+        <div class="call-card-top">
+          <div id="call-partner-avatar" class="call-partner-avatar">📞</div>
+          <div class="call-partner-info">
+            <div id="call-partner-name" class="call-partner-name">Caller</div>
+            <div id="call-status-text" class="call-status-text">Ringing...</div>
+          </div>
+        </div>
+        <div class="call-card-actions">
+          <button id="call-accept-btn" type="button" class="btn btn-sm call-btn-accept hidden">📞 Answer</button>
+          <button id="call-decline-btn" type="button" class="btn btn-sm call-btn-hangup hidden">✕ Decline</button>
+          <button id="call-mute-btn" type="button" class="btn btn-sm btn-secondary hidden">🎙️ Mute</button>
+          <button id="call-hangup-btn" type="button" class="btn btn-sm call-btn-hangup hidden">📵 End Call</button>
+        </div>
+      </div>
+      <audio id="call-remote-audio" autoplay playsinline></audio>
+    </div>
+
     <!-- One-Time Recovery Key / Reset Code Display Modal -->
     <div id="secret-modal" class="confirm-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="secret-modal-title">
       <div class="confirm-modal-card secret-modal-card">
@@ -1074,7 +1097,7 @@
   </div>
 
   <script src="/l1-schema.js?v=4"></script>
-  <script src="/app.js?v=29"></script>
+  <script src="/app.js?v=30"></script>
 </body>
 
 </html>

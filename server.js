@@ -13,6 +13,7 @@ const ADMIN_RECOVERY_KEY = (process.env.ADMIN_RECOVERY_KEY || '').trim();
 const APP_PASSWORD = (process.env.APP_PASSWORD || '').trim();
 const activeSessions = new Map();
 const resetRateLimits = new Map();
+const activeCalls = new Map();
 
 app.use(express.json({ limit: '4mb' }));
 app.use('/api', (req, res, next) => {
@@ -60,6 +61,56 @@ function invalidateUserSessions(userId, exceptToken = '') {
       activeSessions.delete(token);
     }
   }
+}
+
+function pruneCalls() {
+  const now = Date.now();
+  for (const [id, call] of activeCalls.entries()) {
+    if (!call) {
+      activeCalls.delete(id);
+      continue;
+    }
+    if (call.status === 'ringing' && now - call.createdAt > 50000) {
+      call.status = 'ended';
+      call.endReason = 'missed';
+      call.endedAt = now;
+    }
+    if (call.status === 'ended' && call.endedAt && now - call.endedAt > 60000) {
+      activeCalls.delete(id);
+    }
+  }
+}
+
+function endCallsForUser(userId, reason = 'ended') {
+  const uid = String(userId || '');
+  if (!uid) return;
+  const now = Date.now();
+  for (const call of activeCalls.values()) {
+    if ((call.caller.id === uid || call.callee.id === uid) && call.status !== 'ended') {
+      call.status = 'ended';
+      call.endReason = reason;
+      call.endedAt = now;
+    }
+  }
+}
+
+function sanitizeCallForUser(call, userId) {
+  if (!call) return null;
+  const isCaller = call.caller.id === String(userId);
+  return {
+    id: call.id,
+    status: call.status,
+    isCaller,
+    caller: call.caller,
+    callee: call.callee,
+    offer: isCaller ? null : call.offer,
+    answer: isCaller ? call.answer : null,
+    remoteCandidates: isCaller ? call.calleeCandidates : call.callerCandidates,
+    createdAt: call.createdAt,
+    answeredAt: call.answeredAt,
+    endedAt: call.endedAt,
+    endReason: call.endReason || ''
+  };
 }
 
 function formatActorLabel(user) {
@@ -422,6 +473,7 @@ app.post('/api/auth/logout', requireAuth, async (req, res) => {
     title: 'User Signed Out',
     message: `${formatActorLabel(req.user)} signed out.`
   });
+  endCallsForUser(req.user.id, 'ended');
   activeSessions.delete(req.authToken);
   res.json({ ok: true });
 });
@@ -797,6 +849,147 @@ app.delete('/api/messages/:messageId', requireAuth, async (req, res, next) => {
     }
     return next(err);
   }
+});
+
+// WebRTC Voice Call Signaling (respects chat permissions)
+app.get('/api/calls/poll', requireAuth, (req, res) => {
+  pruneCalls();
+  const uid = String(req.user.id);
+  const now = Date.now();
+  let current = null;
+  for (const call of activeCalls.values()) {
+    if (call.caller.id !== uid && call.callee.id !== uid) continue;
+    if (call.status !== 'ended') {
+      current = call;
+      break;
+    }
+    if (call.endedAt && now - call.endedAt <= 12000 && (!current || call.endedAt > current.endedAt)) {
+      current = call;
+    }
+  }
+  res.json({ ok: true, call: current ? sanitizeCallForUser(current, uid) : null });
+});
+
+app.post('/api/calls/start', requireAuth, async (req, res, next) => {
+  try {
+    pruneCalls();
+    const { calleeId, offer } = req.body || {};
+    if (!offer || typeof offer !== 'object' || !offer.sdp || !offer.type) {
+      return res.status(400).json({ error: 'Valid WebRTC offer is required.' });
+    }
+    const partner = await storage.resolveConversationPartner(calleeId, req.user);
+    if (!partner) {
+      return res.status(404).json({ error: 'Recipient user not found.' });
+    }
+    const allowed = storage.checkChatAllowed(req.user, partner);
+    if (!allowed.ok) {
+      return res.status(403).json({ error: allowed.reason });
+    }
+
+    const myId = String(req.user.id);
+    const partnerId = String(partner.id);
+    for (const c of activeCalls.values()) {
+      if (c.status === 'ended') continue;
+      if (c.caller.id === myId || c.callee.id === myId) {
+        return res.status(409).json({ error: 'You already have an ongoing call.' });
+      }
+      if (c.caller.id === partnerId || c.callee.id === partnerId) {
+        return res.status(409).json({ error: `${partner.fullName || 'User'} is currently busy on another call.` });
+      }
+    }
+
+    const call = {
+      id: crypto.randomUUID(),
+      status: 'ringing',
+      caller: {
+        id: myId,
+        fullName: req.user.fullName || req.user.email || 'User',
+        designation: req.user.designation || '',
+        avatarUrl: req.user.avatarUrl || '',
+        role: req.user.role || 'staff'
+      },
+      callee: {
+        id: partnerId,
+        fullName: partner.fullName || partner.email || 'User',
+        designation: partner.designation || '',
+        avatarUrl: partner.avatarUrl || '',
+        role: partner.role || 'staff'
+      },
+      offer,
+      answer: null,
+      callerCandidates: [],
+      calleeCandidates: [],
+      createdAt: Date.now(),
+      answeredAt: null,
+      endedAt: null,
+      endReason: ''
+    };
+    activeCalls.set(call.id, call);
+    return res.status(201).json({ ok: true, call: sanitizeCallForUser(call, myId) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/calls/:callId/answer', requireAuth, (req, res) => {
+  pruneCalls();
+  const call = activeCalls.get(req.params.callId);
+  if (!call) {
+    return res.status(404).json({ error: 'Call session not found or expired.' });
+  }
+  if (call.callee.id !== String(req.user.id)) {
+    return res.status(403).json({ error: 'Only the recipient can answer this call.' });
+  }
+  if (call.status !== 'ringing') {
+    return res.status(409).json({ error: 'Call is no longer ringing.' });
+  }
+  const { answer } = req.body || {};
+  if (!answer || typeof answer !== 'object' || !answer.sdp || !answer.type) {
+    return res.status(400).json({ error: 'Valid WebRTC answer is required.' });
+  }
+  call.answer = answer;
+  call.status = 'active';
+  call.answeredAt = Date.now();
+  return res.json({ ok: true, call: sanitizeCallForUser(call, req.user.id) });
+});
+
+app.post('/api/calls/:callId/candidate', requireAuth, (req, res) => {
+  pruneCalls();
+  const call = activeCalls.get(req.params.callId);
+  if (!call) {
+    return res.status(404).json({ error: 'Call session not found.' });
+  }
+  const uid = String(req.user.id);
+  const isCaller = call.caller.id === uid;
+  const isCallee = call.callee.id === uid;
+  if (!isCaller && !isCallee) {
+    return res.status(403).json({ error: 'Access denied.' });
+  }
+  const { candidate } = req.body || {};
+  if (candidate && typeof candidate === 'object') {
+    const list = isCaller ? call.callerCandidates : call.calleeCandidates;
+    if (list.length < 100) list.push(candidate);
+  }
+  return res.json({ ok: true });
+});
+
+app.post('/api/calls/:callId/end', requireAuth, (req, res) => {
+  pruneCalls();
+  const call = activeCalls.get(req.params.callId);
+  if (!call) {
+    return res.json({ ok: true });
+  }
+  const uid = String(req.user.id);
+  if (call.caller.id !== uid && call.callee.id !== uid) {
+    return res.status(403).json({ error: 'Access denied.' });
+  }
+  if (call.status !== 'ended') {
+    const reason = String((req.body && req.body.reason) || (call.status === 'ringing' && call.callee.id === uid ? 'declined' : 'ended'));
+    call.status = 'ended';
+    call.endReason = ['declined', 'missed', 'busy', 'ended'].includes(reason) ? reason : 'ended';
+    call.endedAt = Date.now();
+  }
+  return res.json({ ok: true, call: sanitizeCallForUser(call, uid) });
 });
 
 // CIDA Profile Lookup (Auto-fill non-changing company details across contracts)
