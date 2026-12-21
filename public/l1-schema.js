@@ -166,7 +166,7 @@
         { key: 'physicalContingencies', row: 77, label: 'Physical contingencies - Arithmetical (Rs)', reqKey: 'engineerEstimatePhysicalCont', type: 'number', unit: 'Rs' },
         { key: 'priceContingencies', row: 78, label: 'Price contingencies - Arithmetical (Rs)', reqKey: 'engineerEstimatePriceCont', type: 'number', unit: 'Rs' },
         { key: 'provisionalSum', row: 79, label: 'Provisional Sum - Arithmetical (Rs)', reqKey: 'engineerEstimateProvisionalSum', type: 'number', unit: 'Rs' },
-        { key: 'subTotal1', row: 80, label: 'Discounted Bid Price (without PS & Contingencies) - Sub total 1 (Rs)', reqKey: 'engineerEstimateSubTotal1', type: 'computed', unit: 'Rs', formulaText: 'Total After Discount − Physical Cont. − Price Cont. − Provisional Sum' },
+        { key: 'subTotal1', row: 80, label: 'Discounted Bid Price (without PS & Contingencies) - Sub total 1 (Rs)', reqKey: 'engineerEstimateSubTotal1', type: 'computed', unit: 'Rs', formulaText: 'Total Bid Amount − Discount Amount' },
         { key: 'percentageChange', row: 81, label: 'Percentage change in Bid price (%)', staticReq: "vs Engineer's Estimate Sub total 1", type: 'computed', unit: '%', isPercent: true, formulaText: "((Sub total 1 − Engineer's Estimate Sub total 1) ÷ Engineer's Estimate Sub total 1) × 100" },
         { key: 'rank', row: 82, label: 'Rank (Computed across saved contractors)', staticReq: 'Lowest Sub total 1 = 1', type: 'computed', isInteger: true, formulaText: 'Auto-ranked by Sub total 1 among responsive contractors' }
       ]
@@ -282,12 +282,8 @@
     const discount = toNum(data.discountAmount) || 0;
     data.totalBidAfterDiscount = checked !== null ? round2(checked - discount) : null;
 
-    const phys = toNum(data.physicalContingencies) || 0;
-    const price = toNum(data.priceContingencies) || 0;
-    const ps = toNum(data.provisionalSum) || 0;
-
     if (data.totalBidAfterDiscount !== null) {
-      const subTotal1 = round2(data.totalBidAfterDiscount - phys - price - ps);
+      const subTotal1 = data.totalBidAfterDiscount;
       data.subTotal1 = subTotal1;
       const base = toNum(reqs.engineerEstimateSubTotal1);
       data.percentageChange = base && base > 0 ? round2(((subTotal1 - base) / base) * 100) : null;

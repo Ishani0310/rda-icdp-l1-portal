@@ -134,8 +134,20 @@ test('L1Schema.computeDerivedFields handles full calculations, negative WC, and 
   assert.equal(derived.liquidAssetAvailable, 435);
   assert.equal(derived.correctionError, 10000000);
   assert.equal(derived.totalBidAfterDiscount, 600000000);
-  assert.equal(derived.subTotal1, 550000000);
-  assert.equal(derived.percentageChange, 10);
+  assert.equal(derived.subTotal1, 600000000);
+  assert.equal(derived.percentageChange, 20);
+
+  const exactTender = L1Schema.computeDerivedFields(
+    {
+      arithmeticalBidPrice: 217168965,
+      physicalContingencies: 18561450,
+      priceContingencies: 12993015,
+      provisionalSum: 35520000
+    },
+    { requirements: { engineerEstimateSubTotal1: 178741141.3 } }
+  );
+  assert.equal(exactTender.subTotal1, 217168965);
+  assert.equal(exactTender.percentageChange, 21.5);
 
   const negativeWc = L1Schema.computeDerivedFields(
     {
