@@ -2561,6 +2561,8 @@ textarea.field-control {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
+  overflow: hidden;
 }
 .messages-threads-head {
   padding: 12px;
@@ -2573,13 +2575,19 @@ textarea.field-control {
 .messages-threads-list {
   flex: 1 1 auto;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 8px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   align-content: start;
+  min-width: 0;
 }
 .msg-thread-btn {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
   text-align: left;
   background: #ffffff;
   border: 1px solid var(--border);
@@ -2618,16 +2626,22 @@ textarea.field-control {
   object-fit: cover;
 }
 .msg-thread-info {
+  display: block;
   flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
 }
 .msg-thread-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 .msg-thread-name {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 0.88rem;
   font-weight: 700;
   color: var(--text);
@@ -2652,6 +2666,8 @@ textarea.field-control {
   color: #475569;
 }
 .msg-thread-preview {
+  display: block;
+  width: 100%;
   font-size: 0.76rem;
   color: var(--muted);
   white-space: nowrap;
