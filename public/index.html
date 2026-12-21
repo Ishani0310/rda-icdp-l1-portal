@@ -4,8 +4,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d2b54" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="RDA L1 Portal" />
   <title>Responsiveness Check (L1) — Contractor Evaluation Portal</title>
-  <link rel="stylesheet" href="/styles.css?v=35" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/styles.css?v=36" />
 </head>
 
 <body>
@@ -177,6 +185,14 @@
               <button id="auth-enable-approval-push-btn" type="button" class="btn btn-sm btn-primary hidden">📲 Notify My Device</button>
               <button id="auth-dismiss-approval-watch-btn" type="button" class="btn btn-sm btn-secondary">Dismiss</button>
             </div>
+          </div>
+
+          <div id="auth-install-banner" class="auth-install-banner hidden">
+            <div class="auth-install-text">
+              <strong>📲 Install RDA L1 App</strong>
+              <span id="auth-install-sub" class="muted">Add to your phone or desktop for fast full-screen access.</span>
+            </div>
+            <button id="auth-install-btn" type="button" class="btn btn-sm btn-primary">Install App</button>
           </div>
         </div>
 
@@ -365,6 +381,10 @@
               <span id="side-user-meta" class="side-user-meta"></span>
             </span>
             <span class="side-user-chevron" aria-hidden="true">›</span>
+          </button>
+          <button id="nav-install-app-btn" type="button" class="side-nav-item side-install-item hidden">
+            <span class="side-nav-icon">📲</span>
+            <span>Install App</span>
           </button>
           <button id="nav-logout-btn" type="button" class="side-nav-item">
             <span class="side-nav-icon">🔒</span>
@@ -1153,7 +1173,7 @@
   </div>
 
   <script src="/l1-schema.js?v=6"></script>
-  <script src="/app.js?v=36"></script>
+  <script src="/app.js?v=37"></script>
 </body>
 
 </html>

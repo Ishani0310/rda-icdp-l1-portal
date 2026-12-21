@@ -418,11 +418,28 @@ test('Full Contract & Contractor CRUD, validation, comments/flags, cascading del
     assert.equal(profileStillExists.profile.fixedFields.bidderName, 'Contractor Alpha in Lot 2');
     assert.equal(profileStillExists.profile.fixedFields.address, 'Colombo 05');
 
-    // Static UI assets
-    for (const asset of ['/', '/app.js', '/l1-schema.js', '/styles.css', '/rda-infrastructure-bg.jpg']) {
+    // Static UI assets & PWA manifest/icons
+    for (const asset of [
+      '/',
+      '/app.js',
+      '/l1-schema.js',
+      '/styles.css',
+      '/rda-infrastructure-bg.jpg',
+      '/manifest.webmanifest',
+      '/sw.js',
+      '/poll-worker.js',
+      '/icons/icon-192.png',
+      '/icons/icon-512.png',
+      '/icons/apple-touch-icon.png'
+    ]) {
       const res = await fetch(`${base}${asset}`);
       assert.equal(res.status, 200, `Expected 200 for ${asset}`);
     }
+    const manifestRes = await fetch(`${base}/manifest.webmanifest`);
+    assert.ok((manifestRes.headers.get('content-type') || '').includes('application/manifest+json'));
+    const manifestJson = await manifestRes.json();
+    assert.equal(manifestJson.display, 'standalone');
+    assert.ok(Array.isArray(manifestJson.icons) && manifestJson.icons.length >= 2);
   } finally {
     proc.kill();
     fs.rmSync(tmpDir, { recursive: true, force: true });

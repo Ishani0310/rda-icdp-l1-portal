@@ -128,7 +128,11 @@
     sideUserAvatar: document.getElementById('side-user-avatar'),
     sideUserName: document.getElementById('side-user-name'),
     sideUserMeta: document.getElementById('side-user-meta'),
+    navInstallAppBtn: document.getElementById('nav-install-app-btn'),
     navLogoutBtn: document.getElementById('nav-logout-btn'),
+    authInstallBanner: document.getElementById('auth-install-banner'),
+    authInstallSub: document.getElementById('auth-install-sub'),
+    authInstallBtn: document.getElementById('auth-install-btn'),
 
     navDashboardBtn: document.getElementById('nav-dashboard-btn'),
     navNotifBtn: document.getElementById('nav-notif-btn'),
@@ -5706,6 +5710,80 @@
       );
     });
   }
+
+  let deferredInstallPrompt = null;
+
+  function isAppStandalone() {
+    if (typeof window === 'undefined') return false;
+    const nav = window.navigator || (typeof navigator !== 'undefined' ? navigator : null);
+    return (
+      Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      Boolean(nav && nav.standalone === true)
+    );
+  }
+
+  function isIosSafariBrowser() {
+    if (typeof navigator === 'undefined') return false;
+    const ua = navigator.userAgent || '';
+    const isIos = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    return isIos && !isAppStandalone();
+  }
+
+  function updateInstallAppUI() {
+    const installed = isAppStandalone();
+    const canInstallNative = Boolean(deferredInstallPrompt);
+    const showIosHint = isIosSafariBrowser();
+    const visible = !installed && (canInstallNative || showIosHint);
+
+    if (els.navInstallAppBtn) {
+      els.navInstallAppBtn.classList.toggle('hidden', !visible);
+    }
+    if (els.authInstallBanner) {
+      els.authInstallBanner.classList.toggle('hidden', !visible);
+      if (els.authInstallSub) {
+        els.authInstallSub.textContent = showIosHint && !canInstallNative
+          ? 'On iPhone/iPad: tap Share (⬆️) then "Add to Home Screen".'
+          : 'Install this portal directly onto your phone or laptop like a native app.';
+      }
+      if (els.authInstallBtn) {
+        els.authInstallBtn.textContent = showIosHint && !canInstallNative ? 'How to Install' : 'Install App';
+      }
+    }
+  }
+
+  async function triggerInstallApp() {
+    if (deferredInstallPrompt) {
+      try {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          deferredInstallPrompt = null;
+          showToast('Installing RDA L1 Portal app...');
+        }
+      } catch { }
+      updateInstallAppUI();
+      return;
+    }
+    if (isIosSafariBrowser()) {
+      showToast('In Safari, tap the Share (⬆️) icon and choose "Add to Home Screen".');
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      updateInstallAppUI();
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      updateInstallAppUI();
+      showToast('RDA L1 Portal installed! You can now open it from your Home Screen or Apps.');
+    });
+  }
+  if (els.navInstallAppBtn) els.navInstallAppBtn.addEventListener('click', triggerInstallApp);
+  if (els.authInstallBtn) els.authInstallBtn.addEventListener('click', triggerInstallApp);
+  updateInstallAppUI();
 
   init();
 })();

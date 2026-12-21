@@ -75,8 +75,11 @@ app.use(
   express.static(path.join(__dirname, 'public'), {
     etag: false,
     maxAge: 0,
-    setHeaders: (res) => {
+    setHeaders: (res, filePath) => {
       res.setHeader('Cache-Control', 'no-store');
+      if (filePath && filePath.endsWith('.webmanifest')) {
+        res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+      }
     }
   })
 );

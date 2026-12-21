@@ -2294,6 +2294,38 @@ textarea.field-control {
   flex-wrap: wrap;
   gap: 8px;
 }
+.auth-install-banner {
+  margin-top: 14px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.auth-install-text strong {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--text);
+}
+.auth-install-text span {
+  display: block;
+  font-size: 0.76rem;
+  margin-top: 2px;
+}
+.auth-install-banner .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.side-install-item {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+.side-install-item:hover {
+  background: rgba(56, 189, 248, 0.24);
+}
 
 /* Sign Out Confirmation Modal */
 .confirm-modal-backdrop {
