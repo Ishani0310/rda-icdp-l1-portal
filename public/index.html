@@ -13,7 +13,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=42" />
+  <link rel="stylesheet" href="/styles.css?v=43" />
 </head>
 
 <body>
@@ -534,6 +534,17 @@
             </div>
           </div>
 
+          <div id="dash-validity-alerts-panel" class="panel dash-validity-panel hidden">
+            <div class="dash-panel-head">
+              <div>
+                <h3>⏳ Bid Validity &amp; Security Expiry Alerts</h3>
+                <p class="muted">Bidders whose Bid Security, Bid Validity, or CIDA date is below requirement, expired, or expiring within 14 days.</p>
+              </div>
+              <span id="dash-validity-alerts-count" class="pill pill-warn">0 Alerts</span>
+            </div>
+            <div id="dash-validity-alerts-list" class="dash-validity-list"></div>
+          </div>
+
           <div class="panel dash-contracts-panel">
             <div class="panel-header">
               <div>
@@ -669,6 +680,7 @@
 
             <div class="form-content">
               <form id="contractor-form" novalidate>
+                <div id="form-validity-alert-banner" class="form-validity-banner hidden"></div>
                 <div id="active-section-header" class="section-banner"></div>
                 <div id="form-fields-container" class="fields-stack"></div>
 
@@ -1196,8 +1208,8 @@
     </nav>
   </div>
 
-  <script src="/l1-schema.js?v=7"></script>
-  <script src="/app.js?v=42"></script>
+  <script src="/l1-schema.js?v=8"></script>
+  <script src="/app.js?v=43"></script>
 </body>
 
 </html>

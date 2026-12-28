@@ -368,6 +368,103 @@
     return 'filled';
   }
 
+  const EXPIRING_SOON_DAYS = 14;
+  const MS_PER_DAY = 86400000;
+  const VALIDITY_DATE_FIELD_META = {
+    bidSecurityValidity: { key: 'bidSecurityValidity', row: 14, sectionIndex: 1, label: 'Bid Security Validity Date', shortLabel: 'Bid Security', reqKey: 'bidSecurityValidity' },
+    bidValidityPeriod: { key: 'bidValidityPeriod', row: 16, sectionIndex: 1, label: 'Bid Validity Period Date', shortLabel: 'Bid Validity', reqKey: 'bidValidityPeriod' },
+    cidaExpiryDate: { key: 'cidaExpiryDate', row: 7, sectionIndex: 0, label: 'CIDA Registration Expiry Date', shortLabel: 'CIDA Expiry', reqKey: null }
+  };
+
+  function getValidityDateAlert(fieldOrKey, value, config = DEFAULT_CONFIG, options = {}) {
+    const key = typeof fieldOrKey === 'string' ? fieldOrKey : fieldOrKey && fieldOrKey.key;
+    const meta = key ? VALIDITY_DATE_FIELD_META[key] : null;
+    if (!meta) return null;
+
+    const actualDt = parseDateValue(value);
+    if (!actualDt) return null;
+
+    const now = options && options.now instanceof Date ? options.now : new Date();
+    const todayUtcMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const soonDaysRaw = options && options.soonDays !== undefined ? Number(options.soonDays) : EXPIRING_SOON_DAYS;
+    const soonDays = Number.isFinite(soonDaysRaw) && soonDaysRaw >= 0 ? soonDaysRaw : EXPIRING_SOON_DAYS;
+
+    const reqs = (config && config.requirements) || {};
+    const reqDt = meta.reqKey && reqs[meta.reqKey] ? parseDateValue(reqs[meta.reqKey]) : null;
+
+    const actualMs = actualDt.getTime();
+    const daysUntilExpiry = Math.round((actualMs - todayUtcMs) / MS_PER_DAY);
+    const daysBelowReq = reqDt && actualMs < reqDt.getTime() ? Math.round((reqDt.getTime() - actualMs) / MS_PER_DAY) : 0;
+
+    const isBelowReq = daysBelowReq > 0;
+    const isExpired = daysUntilExpiry < 0;
+    const isExpiringSoon = !isExpired && daysUntilExpiry >= 0 && daysUntilExpiry <= soonDays;
+
+    if (!isBelowReq && !isExpired && !isExpiringSoon) return null;
+
+    const actualDateDMY = formatDateDMY(actualDt);
+    const reqDateDMY = reqDt ? formatDateDMY(reqDt) : '';
+    const severity = isBelowReq || isExpired ? 'fail' : 'warn';
+
+    let shortBadge = '';
+    let message = '';
+    if (isExpired && isBelowReq) {
+      shortBadge = 'Expired & Below Req';
+      message = `${meta.label} expired ${Math.abs(daysUntilExpiry)} day(s) ago (${actualDateDMY}) and is ${daysBelowReq} day(s) below Contract Requirement (${reqDateDMY}).`;
+    } else if (isExpired) {
+      shortBadge = 'Expired';
+      message = `${meta.label} expired ${Math.abs(daysUntilExpiry)} day(s) ago (on ${actualDateDMY}).`;
+    } else if (isBelowReq) {
+      shortBadge = `Below Req (${daysBelowReq}d short)`;
+      const soonTail =
+        daysUntilExpiry === 0
+          ? ' Also expires today!'
+          : isExpiringSoon
+            ? ` Also expires in ${daysUntilExpiry} day(s).`
+            : '';
+      message = `${meta.label} (${actualDateDMY}) is ${daysBelowReq} day(s) earlier than Contract Requirement (${reqDateDMY}).${soonTail}`;
+    } else if (daysUntilExpiry === 0) {
+      shortBadge = 'Expires Today';
+      message = `${meta.label} expires today (${actualDateDMY})!`;
+    } else {
+      shortBadge = `Expiring in ${daysUntilExpiry}d`;
+      message = `${meta.label} expires in ${daysUntilExpiry} day(s) (on ${actualDateDMY}).`;
+    }
+
+    return {
+      key: meta.key,
+      row: meta.row,
+      sectionIndex: meta.sectionIndex,
+      label: meta.label,
+      shortLabel: meta.shortLabel,
+      severity,
+      isBelowReq,
+      isExpired,
+      isExpiringSoon,
+      daysUntilExpiry,
+      daysBelowReq,
+      actualDateDMY,
+      reqDateDMY,
+      shortBadge,
+      message
+    };
+  }
+
+  function collectContractorValidityAlerts(data = {}, config = DEFAULT_CONFIG, options = {}) {
+    const src = data && typeof data === 'object' ? data : {};
+    const order = ['bidSecurityValidity', 'bidValidityPeriod', 'cidaExpiryDate'];
+    const alerts = [];
+    for (const key of order) {
+      const alert = getValidityDateAlert(key, src[key], config, options);
+      if (alert) alerts.push(alert);
+    }
+    alerts.sort((a, b) => {
+      if (a.severity !== b.severity) return a.severity === 'fail' ? -1 : 1;
+      return a.daysUntilExpiry - b.daysUntilExpiry;
+    });
+    return alerts;
+  }
+
   function isBridgeSpecialty(data = {}, config = DEFAULT_CONFIG) {
     const reqSpecialty = config && config.requirements ? config.requirements.specialty : '';
     const enteredSpecialty = data && data.specialty ? data.specialty : '';
@@ -386,6 +483,7 @@
     DEFAULT_CONFIG,
     CONFIG_FIELDS,
     SECTIONS,
+    EXPIRING_SOON_DAYS,
     toNum,
     parseDateValue,
     normalizeDateInput,
@@ -394,6 +492,8 @@
     computeDerivedFields,
     assignRanks,
     evaluateFieldStatus,
+    getValidityDateAlert,
+    collectContractorValidityAlerts,
     isBridgeSpecialty,
     isFieldVisibleForContext
   };

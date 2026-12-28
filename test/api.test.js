@@ -1665,3 +1665,97 @@ test('Message threads mark partners online only while they are logged into an ac
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Bid Validity & Security Expiry Auto-Alerts detect below-req, expired, and expiring-soon dates', async () => {
+  const refNow = new Date('2026-12-28T10:00:00Z');
+  const cfg = {
+    requirements: {
+      bidSecurityValidity: '2027-01-20',
+      bidValidityPeriod: '2027-01-10'
+    }
+  };
+
+  // 1. Below contract requirement (even if future date)
+  const belowAlert = L1Schema.getValidityDateAlert('bidSecurityValidity', '2027-01-12', cfg, { now: refNow });
+  assert.ok(belowAlert);
+  assert.equal(belowAlert.severity, 'fail');
+  assert.equal(belowAlert.isBelowReq, true);
+  assert.equal(belowAlert.daysBelowReq, 8);
+  assert.match(belowAlert.message, /8 day\(s\) earlier/);
+
+  // 2. Expiring soon (within 14 days) while meeting contract requirement
+  const soonAlert = L1Schema.getValidityDateAlert('bidValidityPeriod', '2027-01-10', cfg, { now: refNow });
+  assert.ok(soonAlert);
+  assert.equal(soonAlert.severity, 'warn');
+  assert.equal(soonAlert.isExpiringSoon, true);
+  assert.equal(soonAlert.daysUntilExpiry, 13);
+
+  // 3. Expires today (0 days left)
+  const todayAlert = L1Schema.getValidityDateAlert('cidaExpiryDate', '2026-12-28', cfg, { now: refNow });
+  assert.ok(todayAlert);
+  assert.equal(todayAlert.severity, 'warn');
+  assert.equal(todayAlert.shortBadge, 'Expires Today');
+
+  // 4. Already expired & below requirement
+  const expiredAlert = L1Schema.getValidityDateAlert('bidSecurityValidity', '2026-12-20', cfg, { now: refNow });
+  assert.ok(expiredAlert);
+  assert.equal(expiredAlert.severity, 'fail');
+  assert.equal(expiredAlert.isExpired, true);
+  assert.equal(expiredAlert.isBelowReq, true);
+
+  // 5. Healthy far-future date meeting requirement -> null
+  assert.equal(L1Schema.getValidityDateAlert('bidSecurityValidity', '2027-03-01', cfg, { now: refNow }), null);
+
+  // 6. Dashboard API includes validityAlerts for non-compliant / expiring contractors
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l1-portal-valerts-'));
+  const port = 3515;
+  const proc = await startTestServer(port, tmpDir);
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const setupRes = await fetch(`${base}/api/auth/setup-admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Alert Admin',
+        email: 'admin@rda.gov.lk',
+        designation: 'Project Engineer',
+        password: 'admin-pass-1'
+      })
+    }).then((r) => r.json());
+    const adminHeaders = { Authorization: `Bearer ${setupRes.token}`, 'Content-Type': 'application/json' };
+
+    const contractRes = await fetch(`${base}/api/contracts`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        contractNumber: 'RDA-VALERT-1',
+        project: 'Validity Alert Check',
+        requirements: {
+          bidSecurityValidity: '2099-06-30',
+          bidValidityPeriod: '2099-06-01'
+        }
+      })
+    }).then((r) => r.json());
+
+    await fetch(`${base}/api/contracts/${contractRes.contract.id}/contractors`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        cidaRegNo: 'CIDA-VA-01',
+        bidderName: 'Short Validity Builders',
+        bidSecurityValidity: '2099-06-15',
+        bidValidityPeriod: '2099-06-15'
+      })
+    });
+
+    const dash = await fetch(`${base}/api/dashboard`, { headers: adminHeaders }).then((r) => r.json());
+    assert.ok(Array.isArray(dash.validityAlerts));
+    assert.equal(dash.validityAlerts.length, 1);
+    assert.equal(dash.validityAlerts[0].key, 'bidSecurityValidity');
+    assert.equal(dash.validityAlerts[0].severity, 'fail');
+    assert.equal(dash.validityAlerts[0].daysBelowReq, 15);
+  } finally {
+    proc.kill();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

@@ -6,6 +6,8 @@
     getFieldRequirementDisplay,
     computeDerivedFields,
     evaluateFieldStatus,
+    getValidityDateAlert,
+    collectContractorValidityAlerts,
     isFieldVisibleForContext,
     normalizeDateInput,
     formatDateDMY,
@@ -304,6 +306,9 @@
     dashPassBadge: document.getElementById('dash-pass-badge'),
     dashRecentEmpty: document.getElementById('dash-recent-empty'),
     dashRecentList: document.getElementById('dash-recent-list'),
+    dashValidityAlertsPanel: document.getElementById('dash-validity-alerts-panel'),
+    dashValidityAlertsCount: document.getElementById('dash-validity-alerts-count'),
+    dashValidityAlertsList: document.getElementById('dash-validity-alerts-list'),
 
     usersBackBtn: document.getElementById('users-back-btn'),
     usersRefreshBtn: document.getElementById('users-refresh-btn'),
@@ -349,6 +354,7 @@
     saveBottomBtn: document.getElementById('save-bottom-btn'),
     sectionNav: document.getElementById('section-nav'),
     activeSectionHeader: document.getElementById('active-section-header'),
+    formValidityAlertBanner: document.getElementById('form-validity-alert-banner'),
     formFieldsContainer: document.getElementById('form-fields-container'),
     contractorForm: document.getElementById('contractor-form'),
     prevSectionBtn: document.getElementById('prev-section-btn'),
@@ -1166,17 +1172,28 @@
     els.contractorsEmpty.classList.add('hidden');
     els.contractorsTableWrap.classList.remove('hidden');
 
+    const cfg = state.activeContract || DEFAULT_CONFIG;
     els.contractorsTbody.innerHTML = filtered
       .map((c) => {
         const qual = c.qualification || 'Pending';
         const qualClass =
           qual === 'Responsive' ? 'pill-pass' : qual === 'Non-Responsive' ? 'pill-fail' : 'pill-warn';
+        const alerts = collectContractorValidityAlerts(c, cfg);
+        const alertsHtml = alerts.length
+          ? `<div class="list-validity-alerts">${alerts
+              .map(
+                (a) =>
+                  `<span class="pill ${a.severity === 'fail' ? 'pill-fail' : 'pill-warn'}" title="${escapeHtml(a.message)}">⚠ ${escapeHtml(a.shortLabel)}: ${escapeHtml(a.shortBadge)}</span>`
+              )
+              .join('')}</div>`
+          : '';
 
         return `
           <tr>
             <td data-label="Contractor Name">
               <strong>${escapeHtml(c.bidderName)}</strong>
               <div class="muted">${escapeHtml(c.address || '')}</div>
+              ${alertsHtml}
             </td>
             <td data-label="ICTAD / CIDA Reg No">${escapeHtml(c.cidaRegNo || '—')}</td>
             <td data-label="CIDA / Grade">${escapeHtml(c.grade || '—')}</td>
@@ -1443,6 +1460,7 @@
 
       const rawVal = field.type === 'computed' ? computed[field.key] : state.formData[field.key];
       const status = evaluateFieldStatus(field, rawVal, cfg);
+      const dateAlert = field.type === 'date' ? getValidityDateAlert(field, rawVal, cfg) : null;
       const reqDisplay = getFieldRequirementDisplay(field, cfg);
       const commentText = (state.formData.comments && state.formData.comments[field.key]) || '';
       const flagVal = (state.formData.flags && state.formData.flags[field.key]) || 'normal';
@@ -1451,9 +1469,12 @@
       if (field.type === 'computed') cardClasses.push('computed-card');
       if (flagVal === 'highlight') cardClasses.push('flag-highlight');
       if (flagVal === 'issue') cardClasses.push('flag-issue');
+      if (dateAlert) cardClasses.push(dateAlert.severity === 'fail' ? 'card-date-fail' : 'card-date-warn');
 
       let statusPill = '';
-      if (status === 'pass') statusPill = '<span class="pill pill-pass">Meets Req</span>';
+      if (dateAlert) {
+        statusPill = `<span class="pill ${dateAlert.severity === 'fail' ? 'pill-fail' : 'pill-warn'}">${escapeHtml(dateAlert.shortBadge)}</span>`;
+      } else if (status === 'pass') statusPill = '<span class="pill pill-pass">Meets Req</span>';
       else if (status === 'fail') statusPill = '<span class="pill pill-fail">Below Req</span>';
       else if (status === 'warn') statusPill = '<span class="pill pill-warn">Check</span>';
 
@@ -1573,6 +1594,11 @@
           </div>
           ${cidaSlotHtml}
           ${previewHtml}
+          ${
+            field.type === 'date'
+              ? `<div class="date-alert-banner ${dateAlert ? `sev-${dateAlert.severity}` : 'hidden'}" data-date-alert-for="${escapeHtml(field.key)}">${dateAlert ? `⚠ ${escapeHtml(dateAlert.message)}` : ''}</div>`
+              : ''
+          }
           ${extrasHtml}
         </div>
       `);
@@ -1586,7 +1612,47 @@
     if (!state.editingId) {
       renderCidaDatalist();
     }
+    renderFormValidityBanner(dupMode);
     updateSaveButtonState();
+  }
+
+  function renderFormValidityBanner(dupMode = false) {
+    if (!els.formValidityAlertBanner) return;
+    if (dupMode) {
+      els.formValidityAlertBanner.classList.add('hidden');
+      els.formValidityAlertBanner.innerHTML = '';
+      return;
+    }
+    const cfg = state.activeContract || DEFAULT_CONFIG;
+    const alerts = collectContractorValidityAlerts(state.formData, cfg);
+    if (!alerts.length) {
+      els.formValidityAlertBanner.classList.add('hidden');
+      els.formValidityAlertBanner.classList.remove('has-fail');
+      els.formValidityAlertBanner.innerHTML = '';
+      return;
+    }
+    const hasFail = alerts.some((a) => a.severity === 'fail');
+    els.formValidityAlertBanner.classList.remove('hidden');
+    els.formValidityAlertBanner.classList.toggle('has-fail', hasFail);
+    els.formValidityAlertBanner.innerHTML = `
+      <div class="form-validity-head">⚠ Bid Validity / Security Expiry Alert (${alerts.length})</div>
+      <div class="form-validity-list">
+        ${alerts
+          .map(
+            (a) => `
+              <div class="form-validity-row">
+                <span>• ${escapeHtml(a.message)}</span>
+                ${
+                  state.activeSectionIndex !== a.sectionIndex
+                    ? `<button type="button" class="btn btn-sm btn-secondary form-validity-jump-btn" data-jump-section="${a.sectionIndex}">Go to Section ${a.sectionIndex + 1}</button>`
+                    : ''
+                }
+              </div>
+            `
+          )
+          .join('')}
+      </div>
+    `;
   }
 
   function refreshLiveCalculations() {
@@ -1597,12 +1663,33 @@
     for (const field of sec.fields) {
       const val = field.type === 'computed' ? computed[field.key] : state.formData[field.key];
       const status = evaluateFieldStatus(field, val, cfg);
+      const dateAlert = field.type === 'date' ? getValidityDateAlert(field, val, cfg) : null;
       const statusEl = els.formFieldsContainer.querySelector(`[data-status-for="${field.key}"]`);
       if (statusEl) {
-        if (status === 'pass') statusEl.innerHTML = '<span class="pill pill-pass">Meets Req</span>';
+        if (dateAlert) {
+          statusEl.innerHTML = `<span class="pill ${dateAlert.severity === 'fail' ? 'pill-fail' : 'pill-warn'}">${escapeHtml(dateAlert.shortBadge)}</span>`;
+        } else if (status === 'pass') statusEl.innerHTML = '<span class="pill pill-pass">Meets Req</span>';
         else if (status === 'fail') statusEl.innerHTML = '<span class="pill pill-fail">Below Req</span>';
         else if (status === 'warn') statusEl.innerHTML = '<span class="pill pill-warn">Check</span>';
         else statusEl.innerHTML = '';
+      }
+
+      if (field.type === 'date') {
+        const cardEl = els.formFieldsContainer.querySelector(`[data-card-key="${field.key}"]`);
+        if (cardEl) {
+          cardEl.classList.toggle('card-date-fail', Boolean(dateAlert && dateAlert.severity === 'fail'));
+          cardEl.classList.toggle('card-date-warn', Boolean(dateAlert && dateAlert.severity === 'warn'));
+        }
+        const alertEl = els.formFieldsContainer.querySelector(`[data-date-alert-for="${field.key}"]`);
+        if (alertEl) {
+          if (dateAlert) {
+            alertEl.textContent = `⚠ ${dateAlert.message}`;
+            alertEl.className = `date-alert-banner sev-${dateAlert.severity}`;
+          } else {
+            alertEl.textContent = '';
+            alertEl.className = 'date-alert-banner hidden';
+          }
+        }
       }
 
       if (field.type === 'number') {
@@ -1641,6 +1728,7 @@
     }
 
     renderSectionNav();
+    renderFormValidityBanner();
   }
 
   async function saveCurrentForm() {
@@ -1684,19 +1772,29 @@
     }
 
     try {
+      const cfg = state.activeContract || DEFAULT_CONFIG;
+      const savedAlerts = collectContractorValidityAlerts(state.formData, cfg);
       const baseUrl = `/api/contracts/${encodeURIComponent(state.activeContractId)}/contractors`;
       if (state.editingId) {
         await api(`${baseUrl}/${encodeURIComponent(state.editingId)}`, {
           method: 'PUT',
           body: JSON.stringify(state.formData)
         });
-        showToast('Contractor updated successfully.');
+        showToast(
+          savedAlerts.length
+            ? `Contractor updated — ⚠ ${savedAlerts.length} validity/expiry alert(s) detected.`
+            : 'Contractor updated successfully.'
+        );
       } else {
         await api(baseUrl, {
           method: 'POST',
           body: JSON.stringify(state.formData)
         });
-        showToast('New contractor saved successfully.');
+        showToast(
+          savedAlerts.length
+            ? `Contractor saved — ⚠ ${savedAlerts.length} validity/expiry alert(s) detected.`
+            : 'New contractor saved successfully.'
+        );
       }
       state.isDirty = false;
       await loadContracts();
@@ -1743,8 +1841,13 @@
                 ? '<span class="pill pill-warn" style="margin-left:6px;">Highlighted</span>'
                 : '';
           const status = evaluateFieldStatus(f, val, cfg);
-          const badge =
-            status === 'pass'
+          const dateAlert = f.type === 'date' ? getValidityDateAlert(f, val, cfg) : null;
+          const dateAlertHtml = dateAlert
+            ? `<div class="muted" style="color:${dateAlert.severity === 'fail' ? '#b91c1c' : '#b45309'};font-weight:600;">⚠ ${escapeHtml(dateAlert.message)}</div>`
+            : '';
+          const badge = dateAlert
+            ? `<span class="pill ${dateAlert.severity === 'fail' ? 'pill-fail' : 'pill-warn'}">${escapeHtml(dateAlert.shortBadge)}</span>`
+            : status === 'pass'
               ? '<span class="pill pill-pass">Pass</span>'
               : status === 'fail'
                 ? '<span class="pill pill-fail">Fail</span>'
@@ -1757,7 +1860,7 @@
               <td data-label="L1 Row">Row ${f.row}</td>
               <td data-label="Criterion">${escapeHtml(f.label)}</td>
               <td data-label="Requirement">${escapeHtml(reqDisplay || '—')}</td>
-              <td data-label="Entered Value"><strong>${escapeHtml(display)}</strong>${flagBadge}${comment}</td>
+              <td data-label="Entered Value"><strong>${escapeHtml(display)}</strong>${flagBadge}${dateAlertHtml}${comment}</td>
               <td data-label="Status">${badge || '—'}</td>
             </tr>
           `;
@@ -1783,6 +1886,16 @@
       `;
     }).join('');
 
+    const summaryAlerts = collectContractorValidityAlerts(c, cfg);
+    const summaryAlertsHtml = summaryAlerts.length
+      ? `
+        <div class="summary-validity-box ${summaryAlerts.some((a) => a.severity === 'fail') ? 'has-fail' : ''}">
+          <div class="summary-validity-title">⚠ Bid Validity / Security Expiry Alerts (${summaryAlerts.length})</div>
+          ${summaryAlerts.map((a) => `<div class="summary-validity-item">• ${escapeHtml(a.message)}</div>`).join('')}
+        </div>
+      `
+      : '';
+
     els.summarySheet.innerHTML = `
       <div class="summary-header-box">
         <h3>${escapeHtml(cfg.project || 'L1 Evaluation Summary')}</h3>
@@ -1797,6 +1910,8 @@
         <div><span class="muted">Sub Total 1 (Rs)</span><br><strong>${formatNumber(c.subTotal1)}</strong></div>
         <div><span class="muted">Rank</span><br><strong>${c.rank ? `#${c.rank}` : '—'}</strong></div>
       </div>
+
+      ${summaryAlertsHtml}
 
       ${sectionsHtml}
     `;
@@ -2169,6 +2284,34 @@
     els.dashLegPending.textContent = `${pend} (${subs > 0 ? Math.round(pendBarPct) : 0}%)`;
     if (els.dashPassBadge) {
       els.dashPassBadge.textContent = subs > 0 ? `${passPct}% Pass` : 'No Bids';
+    }
+
+    if (els.dashValidityAlertsPanel && els.dashValidityAlertsList) {
+      const vAlerts = Array.isArray(data.validityAlerts) ? data.validityAlerts : [];
+      if (vAlerts.length === 0) {
+        els.dashValidityAlertsPanel.classList.add('hidden');
+        els.dashValidityAlertsList.innerHTML = '';
+      } else {
+        els.dashValidityAlertsPanel.classList.remove('hidden');
+        if (els.dashValidityAlertsCount) {
+          const hasFail = vAlerts.some((a) => a.severity === 'fail');
+          els.dashValidityAlertsCount.className = `pill ${hasFail ? 'pill-fail' : 'pill-warn'}`;
+          els.dashValidityAlertsCount.textContent = `${vAlerts.length} Alert${vAlerts.length === 1 ? '' : 's'}`;
+        }
+        els.dashValidityAlertsList.innerHTML = vAlerts
+          .map(
+            (a) => `
+              <button type="button" class="dash-validity-item sev-${a.severity === 'fail' ? 'fail' : 'warn'}" data-alert-contract-id="${escapeHtml(a.contractId)}" data-alert-contractor-id="${escapeHtml(a.contractorId)}">
+                <div class="dash-validity-main">
+                  <div class="dash-validity-top">${escapeHtml(a.bidderName)} · <span class="muted">${escapeHtml(a.contractNumber)}</span></div>
+                  <div class="dash-validity-msg">${escapeHtml(a.message)}</div>
+                </div>
+                <span class="pill ${a.severity === 'fail' ? 'pill-fail' : 'pill-warn'}">${escapeHtml(a.shortBadge)}</span>
+              </button>
+            `
+          )
+          .join('');
+      }
     }
 
     const q = (els.dashContractsSearch.value || '').trim().toLowerCase();
@@ -5486,6 +5629,35 @@
     await loadContractWorkspace(contractId);
     openSummary(contractorId);
   });
+
+  if (els.dashValidityAlertsList) {
+    els.dashValidityAlertsList.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-alert-contractor-id]');
+      if (!btn) return;
+      if (!hasPermission('canRead')) {
+        showToast('Read permission is required to view detailed contractor forms.', true);
+        return;
+      }
+      const contractId = btn.dataset.alertContractId;
+      const contractorId = btn.dataset.alertContractorId;
+      if (!contractId || !contractorId) return;
+      await loadContractWorkspace(contractId);
+      openSummary(contractorId);
+    });
+  }
+
+  if (els.formValidityAlertBanner) {
+    els.formValidityAlertBanner.addEventListener('click', (e) => {
+      const jumpBtn = e.target.closest('button[data-jump-section]');
+      if (!jumpBtn) return;
+      const idx = Number(jumpBtn.dataset.jumpSection);
+      if (Number.isInteger(idx) && idx >= 0 && idx < SECTIONS.length) {
+        state.activeSectionIndex = idx;
+        renderForm();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    });
+  }
 
   els.navContractsBtn.addEventListener('click', () => {
     if (!confirmDiscardIfDirty()) return;
