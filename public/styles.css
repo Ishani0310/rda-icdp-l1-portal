@@ -3283,6 +3283,226 @@ textarea.field-control {
   border-radius: 6px;
   object-fit: contain;
 }
+
+/* Side-by-Side Bidder Comparison View */
+.compare-sheet {
+  padding: 22px;
+}
+.compare-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.compare-kpi-card {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.compare-kpi-label {
+  font-size: 0.74rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+.compare-kpi-val {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text);
+  margin-top: 2px;
+}
+.compare-controls-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  display: grid;
+  gap: 10px;
+}
+.compare-controls-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.compare-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.compare-bidder-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+.compare-bidder-chip.selected {
+  background: #eaf1fb;
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.compare-bidder-chip input {
+  accent-color: var(--primary);
+}
+.compare-filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.compare-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #ffffff;
+}
+.compare-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.83rem;
+}
+.compare-table th,
+.compare-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid #e2e8f0;
+  border-right: 1px solid #eef2f7;
+  vertical-align: top;
+}
+.compare-table thead th {
+  background: #f1f5f9;
+  color: var(--text);
+  font-weight: 700;
+  text-align: left;
+}
+.compare-sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #ffffff;
+  min-width: 220px;
+  max-width: 280px;
+  box-shadow: 2px 0 6px rgba(15, 23, 42, 0.05);
+}
+.compare-table thead .compare-sticky-col {
+  background: #f1f5f9;
+  z-index: 3;
+}
+.compare-bidder-col {
+  min-width: 185px;
+}
+.compare-bidder-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 800;
+  color: var(--primary);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.compare-bidder-sub {
+  font-size: 0.74rem;
+  color: var(--muted);
+  font-weight: 500;
+  margin-top: 2px;
+}
+.compare-bidder-metrics {
+  display: grid;
+  gap: 4px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px dashed #cbd5e1;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.compare-bidder-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.compare-section-row td {
+  background: #eaf1fb;
+  color: #14488a;
+  font-weight: 800;
+  font-size: 0.84rem;
+  padding: 8px 10px;
+}
+.compare-row-tag {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #475569;
+  background: #e2e8f0;
+  padding: 1px 6px;
+  border-radius: 5px;
+  margin-right: 5px;
+}
+.compare-req-sub {
+  font-size: 0.73rem;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.cmp-cell-pass {
+  background: #f0fdf4;
+}
+.cmp-cell-fail {
+  background: #fef2f2;
+}
+.cmp-cell-warn {
+  background: #fffbeb;
+}
+.cmp-cell-lowest {
+  background: #ecfdf5;
+  box-shadow: inset 0 0 0 1px #6ee7b7;
+}
+.cmp-cell-val {
+  font-weight: 700;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.cmp-cell-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.cmp-cell-note {
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-top: 3px;
+}
+@media (max-width: 720px) {
+  .compare-sheet {
+    padding: 12px;
+  }
+  .compare-sticky-col {
+    min-width: 155px;
+    max-width: 175px;
+  }
+  .compare-bidder-col {
+    min-width: 155px;
+  }
+}
+@media print {
+  .compare-sticky-col {
+    position: static;
+    box-shadow: none;
+  }
+  .compare-table-wrap {
+    overflow: visible;
+  }
+}
 .chat-mic-btn {
   width: 42px;
   height: 42px;

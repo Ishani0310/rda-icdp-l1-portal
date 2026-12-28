@@ -483,6 +483,172 @@
     return true;
   }
 
+  const COMPARISON_SUMMARY_KEYS = new Set([
+    'cidaRegNo',
+    'bidderName',
+    'grade',
+    'specialty',
+    'cidaExpiryDate',
+    'bidSecurityAmount',
+    'bidSecurityValidity',
+    'bidValidityPeriod',
+    'avgAnnualTurnover',
+    'specificConstructionExp',
+    'liquidAssetAvailable',
+    'readOutBidPrice',
+    'arithmeticalBidPrice',
+    'discountAmount',
+    'totalBidAfterDiscount',
+    'subTotal1',
+    'percentageChange',
+    'qualification',
+    'rank'
+  ]);
+
+  function buildComparisonMatrix(contractors = [], config = DEFAULT_CONFIG, options = {}) {
+    const cfg = config || DEFAULT_CONFIG;
+    const ranked = assignRanks(Array.isArray(contractors) ? contractors : [], cfg);
+    const sorted = [...ranked].sort((a, b) => {
+      const ra = a.rank || 999999;
+      const rb = b.rank || 999999;
+      if (ra !== rb) return ra - rb;
+      const sa = toNum(a.subTotal1);
+      const sb = toNum(b.subTotal1);
+      if (sa !== null && sb !== null && sa !== sb) return sa - sb;
+      if (sa !== null && sb === null) return -1;
+      if (sa === null && sb !== null) return 1;
+      return String(a.bidderName || '').localeCompare(String(b.bidderName || ''));
+    });
+
+    const selectedSet =
+      Array.isArray(options.selectedIds) && options.selectedIds.length > 0
+        ? new Set(options.selectedIds.map(String))
+        : null;
+    const selectedRaw = selectedSet
+      ? sorted.filter((b) => selectedSet.has(String(b.id || b._id)))
+      : sorted;
+    const comparedBiddersRaw = selectedRaw.length > 0 ? selectedRaw : sorted;
+
+    const filterMode = options.filterMode === 'summary' || options.filterMode === 'diff' ? options.filterMode : 'all';
+    const bridgeContextData =
+      comparedBiddersRaw.length > 0 && comparedBiddersRaw.every((b) => isBridgeSpecialty(b, cfg))
+        ? comparedBiddersRaw[0]
+        : {};
+
+    const bidderStats = comparedBiddersRaw.map((b) => ({
+      ...b,
+      id: String(b.id || b._id || ''),
+      passCount: 0,
+      failCount: 0,
+      warnCount: 0,
+      filledCount: 0,
+      validityAlerts: collectContractorValidityAlerts(b, cfg, options)
+    }));
+
+    let lowestSubTotal1 = null;
+    for (const b of bidderStats) {
+      const st1 = toNum(b.subTotal1);
+      if (st1 !== null && st1 > 0 && (lowestSubTotal1 === null || st1 < lowestSubTotal1)) {
+        lowestSubTotal1 = st1;
+      }
+    }
+
+    const sectionsOut = [];
+    let totalRowCount = 0;
+    let shownRowCount = 0;
+
+    for (const sec of SECTIONS) {
+      const rowsOut = [];
+      for (const field of sec.fields) {
+        if (!isFieldVisibleForContext(field, bridgeContextData, cfg)) {
+          continue;
+        }
+        totalRowCount += 1;
+
+        const cells = bidderStats.map((b) => {
+          const val = b[field.key];
+          const status = evaluateFieldStatus(field, val, cfg);
+          const dateAlert = field.type === 'date' ? getValidityDateAlert(field, val, cfg, options) : null;
+          const flag = b.flags && b.flags[field.key] ? String(b.flags[field.key]) : 'normal';
+          const comment = b.comments && b.comments[field.key] ? String(b.comments[field.key]) : '';
+
+          if (status === 'pass') b.passCount += 1;
+          else if (status === 'fail' || (dateAlert && dateAlert.severity === 'fail')) b.failCount += 1;
+          else if (status === 'warn' || (dateAlert && dateAlert.severity === 'warn')) b.warnCount += 1;
+          if (val !== null && val !== undefined && String(val).trim() !== '') {
+            b.filledCount += 1;
+          }
+
+          return {
+            bidderId: b.id,
+            value: val,
+            status,
+            dateAlert,
+            flag,
+            comment
+          };
+        });
+
+        const hasIssue = cells.some(
+          (cell) =>
+            cell.status === 'fail' ||
+            cell.status === 'warn' ||
+            Boolean(cell.dateAlert) ||
+            cell.flag === 'issue'
+        );
+        const normSignatures = new Set(
+          cells.map((cell) => {
+            const effStatus = cell.dateAlert ? `alert:${cell.dateAlert.shortBadge}` : cell.status;
+            const normVal =
+              cell.value === null || cell.value === undefined ? '' : String(cell.value).trim().toLowerCase();
+            return `${effStatus}|${normVal}`;
+          })
+        );
+        const hasDiff = cells.length > 1 && normSignatures.size > 1;
+
+        if (filterMode === 'summary' && !COMPARISON_SUMMARY_KEYS.has(field.key)) {
+          continue;
+        }
+        if (filterMode === 'diff' && !hasIssue && !hasDiff) {
+          continue;
+        }
+
+        shownRowCount += 1;
+        rowsOut.push({
+          field,
+          reqDisplay: getFieldRequirementDisplay(field, cfg),
+          hasIssue,
+          hasDiff,
+          cells
+        });
+      }
+
+      if (rowsOut.length > 0) {
+        sectionsOut.push({
+          id: sec.id,
+          title: sec.title,
+          rows: rowsOut
+        });
+      }
+    }
+
+    return {
+      allBidders: sorted.map((b) => ({
+        id: String(b.id || b._id || ''),
+        bidderName: b.bidderName || '',
+        cidaRegNo: b.cidaRegNo || '',
+        qualification: b.qualification || 'Pending',
+        rank: b.rank || null,
+        subTotal1: b.subTotal1
+      })),
+      comparedBidders: bidderStats,
+      lowestSubTotal1,
+      sections: sectionsOut,
+      totalRowCount,
+      shownRowCount
+    };
+  }
+
   return {
     DEFAULT_CONFIG,
     CONFIG_FIELDS,
@@ -498,6 +664,7 @@
     evaluateFieldStatus,
     getValidityDateAlert,
     collectContractorValidityAlerts,
+    buildComparisonMatrix,
     isBridgeSpecialty,
     isFieldVisibleForContext
   };

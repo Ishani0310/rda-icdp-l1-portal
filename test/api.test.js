@@ -1881,3 +1881,82 @@ test('Chat supports photo/PDF attachments and live typing indicators', async () 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('L1Schema.buildComparisonMatrix compares multiple bidders side-by-side', () => {
+  const cfg = {
+    requirements: {
+      specialty: 'Highways',
+      bidSecurityAmount: 2000000,
+      engineerEstimateSubTotal1: 100000000
+    }
+  };
+  const bidders = [
+    {
+      id: 'b1',
+      bidderName: 'Beta Construction',
+      cidaRegNo: 'CIDA-02',
+      specialty: 'Highways',
+      bidSecurityAmount: 2500000,
+      arithmeticalBidPrice: 110000000,
+      discountAmount: 5000000,
+      qualification: 'Responsive'
+    },
+    {
+      id: 'b2',
+      bidderName: 'Alpha Civil',
+      cidaRegNo: 'CIDA-01',
+      specialty: 'Highways',
+      bidSecurityAmount: 2500000,
+      arithmeticalBidPrice: 95000000,
+      discountAmount: 0,
+      qualification: 'Responsive'
+    },
+    {
+      id: 'b3',
+      bidderName: 'Gamma Failing',
+      cidaRegNo: 'CIDA-03',
+      specialty: 'Highways',
+      bidSecurityAmount: 1000000,
+      arithmeticalBidPrice: 90000000,
+      discountAmount: 0,
+      qualification: 'Non-Responsive'
+    }
+  ];
+
+  // Full matrix orders Rank #1 first, then Rank #2, then Non-Responsive
+  const full = L1Schema.buildComparisonMatrix(bidders, cfg, { filterMode: 'all' });
+  assert.equal(full.comparedBidders.length, 3);
+  assert.equal(full.comparedBidders[0].id, 'b2');
+  assert.equal(full.comparedBidders[0].rank, 1);
+  assert.equal(full.comparedBidders[0].subTotal1, 95000000);
+  assert.equal(full.comparedBidders[0].percentageChange, -5);
+  assert.equal(full.comparedBidders[1].id, 'b1');
+  assert.equal(full.comparedBidders[1].rank, 2);
+  assert.equal(full.comparedBidders[1].subTotal1, 105000000);
+  assert.equal(full.comparedBidders[1].percentageChange, 5);
+  assert.equal(full.comparedBidders[2].id, 'b3');
+  assert.equal(full.comparedBidders[2].rank, null);
+  assert.ok(full.comparedBidders[2].failCount >= 1);
+  assert.equal(full.lowestSubTotal1, 90000000);
+
+  // Summary & Diff filter modes narrow rows appropriately
+  const summary = L1Schema.buildComparisonMatrix(bidders, cfg, { filterMode: 'summary' });
+  assert.ok(summary.shownRowCount > 0 && summary.shownRowCount < full.totalRowCount);
+
+  const diff = L1Schema.buildComparisonMatrix(bidders, cfg, { filterMode: 'diff' });
+  assert.ok(diff.shownRowCount > 0);
+  const allDiffRows = diff.sections.flatMap((s) => s.rows);
+  assert.ok(allDiffRows.every((r) => r.hasDiff || r.hasIssue));
+
+  // Selecting subset + Bridge specialty hides Rows 28-30
+  const bridgeCfg = { requirements: { specialty: 'Bridge' } };
+  const bridgeMatrix = L1Schema.buildComparisonMatrix(bidders, bridgeCfg, {
+    filterMode: 'all',
+    selectedIds: ['b1', 'b2']
+  });
+  assert.equal(bridgeMatrix.comparedBidders.length, 2);
+  const bridgeKeys = bridgeMatrix.sections.flatMap((s) => s.rows.map((r) => r.field.key));
+  assert.equal(bridgeKeys.includes('keyActivityAsphalt'), false);
+  assert.equal(bridgeKeys.includes('keyActivityConcrete'), false);
+  assert.equal(bridgeKeys.includes('keyActivityABC'), false);
+});

@@ -8,6 +8,7 @@
     evaluateFieldStatus,
     getValidityDateAlert,
     collectContractorValidityAlerts,
+    buildComparisonMatrix,
     isFieldVisibleForContext,
     normalizeDateInput,
     formatDateDMY,
@@ -46,6 +47,8 @@
     activeSectionIndex: 0,
     formData: createEmptyFormData(),
     summaryId: null,
+    compareSelectedIds: null,
+    compareFilter: 'all',
     currentRouteMode: 'contracts',
     isDirty: false,
     knownCidaProfiles: [],
@@ -177,6 +180,7 @@
     secretModalCloseBtn: document.getElementById('secret-modal-close-btn'),
     navContractsBtn: document.getElementById('nav-contracts-btn'),
     navListBtn: document.getElementById('nav-list-btn'),
+    navCompareBtn: document.getElementById('nav-compare-btn'),
     navSettingsBtn: document.getElementById('nav-settings-btn'),
     navAddContractBtn: document.getElementById('nav-add-contract-btn'),
     navAddBtn: document.getElementById('nav-add-btn'),
@@ -186,6 +190,7 @@
     viewList: document.getElementById('view-list'),
     viewForm: document.getElementById('view-form'),
     viewSummary: document.getElementById('view-summary'),
+    viewCompare: document.getElementById('view-compare'),
     viewSettings: document.getElementById('view-settings'),
     viewUsers: document.getElementById('view-users'),
     viewProfile: document.getElementById('view-profile'),
@@ -349,6 +354,7 @@
     contractsGrid: document.getElementById('contracts-grid'),
 
     openSettingsInlineBtn: document.getElementById('open-settings-inline-btn'),
+    listCompareBtn: document.getElementById('list-compare-btn'),
     listAddContractorBtn: document.getElementById('list-add-contractor-btn'),
     statTotal: document.getElementById('stat-total'),
     statResponsive: document.getElementById('stat-responsive'),
@@ -376,6 +382,9 @@
     summaryPrintBtn: document.getElementById('summary-print-btn'),
     summaryTitle: document.getElementById('summary-title'),
     summarySheet: document.getElementById('summary-sheet'),
+    compareBackBtn: document.getElementById('compare-back-btn'),
+    comparePrintBtn: document.getElementById('compare-print-btn'),
+    compareSheet: document.getElementById('compare-sheet'),
 
     settingsBackBtn: document.getElementById('settings-back-btn'),
     settingsPageTitle: document.getElementById('settings-page-title'),
@@ -796,7 +805,7 @@
     const canCreate = hasPermission('canCreate');
     const canEdit = hasPermission('canEdit');
 
-    [els.navContractsBtn, els.dashAllContractsBtn, els.mobNavContracts].forEach((el) => {
+    [els.navContractsBtn, els.dashAllContractsBtn, els.mobNavContracts, els.navCompareBtn, els.listCompareBtn].forEach((el) => {
       if (el) el.classList.toggle('hidden', !canRead);
     });
     [els.navAddContractBtn, els.dashNewContractBtn, els.contractsNewBtn].forEach((el) => {
@@ -858,6 +867,9 @@
     if (viewName === 'summary' && state.summaryId) {
       return `#contract/${cid}/summary/${encodeURIComponent(state.summaryId)}`;
     }
+    if (viewName === 'compare') {
+      return `#contract/${cid}/compare`;
+    }
     if (viewName === 'form') {
       const secNum = state.activeSectionIndex + 1;
       return state.editingId
@@ -914,6 +926,7 @@
     els.navContractsBtn.classList.toggle('active', viewName === 'contracts');
     els.navAddContractBtn.classList.toggle('active', viewName === 'settings' && !state.editingContractId);
     els.navListBtn.classList.toggle('active', viewName === 'list' || viewName === 'summary');
+    if (els.navCompareBtn) els.navCompareBtn.classList.toggle('active', viewName === 'compare');
     els.navAddBtn.classList.toggle('active', viewName === 'form');
     els.navSettingsBtn.classList.toggle('active', viewName === 'settings' && Boolean(state.editingContractId));
     els.navUsersBtn.classList.toggle('active', viewName === 'users');
@@ -923,7 +936,7 @@
     if (els.mobNavContracts) {
       els.mobNavContracts.classList.toggle(
         'active',
-        viewName === 'contracts' || viewName === 'list' || viewName === 'form' || viewName === 'summary' || viewName === 'settings'
+        viewName === 'contracts' || viewName === 'list' || viewName === 'compare' || viewName === 'form' || viewName === 'summary' || viewName === 'settings'
       );
     }
     if (els.mobNavMessages) els.mobNavMessages.classList.toggle('active', viewName === 'messages');
@@ -965,6 +978,7 @@
     els.viewList.classList.toggle('hidden', viewName !== 'list');
     els.viewForm.classList.toggle('hidden', viewName !== 'form');
     els.viewSummary.classList.toggle('hidden', viewName !== 'summary');
+    if (els.viewCompare) els.viewCompare.classList.toggle('hidden', viewName !== 'compare');
     els.viewSettings.classList.toggle('hidden', viewName !== 'settings');
     els.viewUsers.classList.toggle('hidden', viewName !== 'users');
     els.viewProfile.classList.toggle('hidden', viewName !== 'profile');
@@ -976,6 +990,7 @@
     else if (viewName === 'profile') state.currentRouteMode = 'profile';
     else if (viewName === 'messages') state.currentRouteMode = 'messages';
     else if (viewName === 'list') state.currentRouteMode = `list:${state.activeContractId}`;
+    else if (viewName === 'compare') state.currentRouteMode = `compare:${state.activeContractId}`;
     else if (viewName === 'settings') state.currentRouteMode = `settings:${state.editingContractId || 'new'}`;
     else if (viewName === 'summary') state.currentRouteMode = `summary:${state.activeContractId}:${state.summaryId || ''}`;
 
@@ -1068,6 +1083,7 @@
     state.activeContractId = contractId;
     state.activeContract = data.contract;
     state.contractors = data.contractors || [];
+    state.compareSelectedIds = null;
     updateStoragePill(data.storage);
     renderContractorsList();
   }
@@ -1928,6 +1944,236 @@
     `;
 
     switchView('summary', options);
+  }
+
+  function formatComparisonValue(field, val) {
+    if (val === null || val === undefined || val === '') return '—';
+    if (field.type === 'number' || (field.type === 'computed' && !field.isInteger)) {
+      if (field.isPercent) return `${formatNumber(val)}%`;
+      const numStr = formatNumber(val);
+      return field.unit && field.unit !== '%' ? `${numStr} ${field.unit}` : numStr;
+    }
+    if (field.type === 'computed' && field.isInteger) {
+      return `#${val}`;
+    }
+    if (field.type === 'date') {
+      return formatDateDMY(val) || String(val);
+    }
+    return String(val);
+  }
+
+  function renderCompareView() {
+    if (!els.compareSheet) return;
+    const cfg = state.activeContract || DEFAULT_CONFIG;
+    if (!state.contractors || state.contractors.length < 2) {
+      els.compareSheet.innerHTML = `
+        <div class="summary-header-box">
+          <h3>${escapeHtml(cfg.project || 'Side-by-Side Bidder Comparison')}</h3>
+          <div style="margin-top:6px;"><strong>Contract No:</strong> ${escapeHtml(cfg.contractNumber || '—')}</div>
+        </div>
+        <div class="empty-state">
+          <h3>Need at least 2 bidders to compare</h3>
+          <p>This contract currently has ${state.contractors ? state.contractors.length : 0} entered contractor(s). Add at least 2 contractors to compare them side-by-side.</p>
+          <button type="button" class="btn btn-primary" data-compare-action="back-list">← Back to Contractors List</button>
+        </div>
+      `;
+      return;
+    }
+
+    const matrix = buildComparisonMatrix(state.contractors, cfg, {
+      filterMode: state.compareFilter || 'all',
+      selectedIds: state.compareSelectedIds
+    });
+    const selectedIdSet = new Set(matrix.comparedBidders.map((b) => b.id));
+    const estSub1 = cfg.requirements ? toNum(cfg.requirements.engineerEstimateSubTotal1) : null;
+    const rank1 = matrix.comparedBidders.find((b) => b.rank === 1) || null;
+    const responsiveCount = matrix.comparedBidders.filter((b) => b.qualification === 'Responsive').length;
+
+    const chipsHtml = matrix.allBidders
+      .map((b) => {
+        const checked = selectedIdSet.has(b.id);
+        return `
+          <label class="compare-bidder-chip ${checked ? 'selected' : ''}">
+            <input type="checkbox" data-compare-toggle-id="${escapeHtml(b.id)}" ${checked ? 'checked' : ''} />
+            <span>${escapeHtml(b.bidderName)}${b.rank ? ` (#${b.rank})` : ''}</span>
+          </label>
+        `;
+      })
+      .join('');
+
+    const filterBtns = [
+      { id: 'all', label: `All L1 Rows (${matrix.totalRowCount})` },
+      { id: 'summary', label: 'Summary & Bid Price' },
+      { id: 'diff', label: '⚠ Differences & Issues Only' }
+    ]
+      .map((tab) => {
+        const active = (state.compareFilter || 'all') === tab.id;
+        return `<button type="button" class="btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}" data-compare-filter="${tab.id}">${escapeHtml(tab.label)}</button>`;
+      })
+      .join('');
+
+    const headerColsHtml = matrix.comparedBidders
+      .map((b) => {
+        const qualCls =
+          b.qualification === 'Responsive' ? 'pill-pass' : b.qualification === 'Non-Responsive' ? 'pill-fail' : 'pill-warn';
+        const pctStr =
+          b.percentageChange !== null && b.percentageChange !== undefined
+            ? `${b.percentageChange > 0 ? '+' : ''}${formatNumber(b.percentageChange)}%`
+            : '—';
+        const sub1Str = b.subTotal1 !== null && b.subTotal1 !== undefined ? `Rs. ${formatNumber(b.subTotal1)}` : '—';
+        const alertCount = (b.validityAlerts || []).length;
+        return `
+          <th class="compare-bidder-col">
+            <button type="button" class="compare-bidder-link" data-compare-summary-id="${escapeHtml(b.id)}" title="Open full L1 Summary">${escapeHtml(b.bidderName)}</button>
+            <div class="compare-bidder-sub">${escapeHtml(b.cidaRegNo || 'No CIDA')}${b.grade ? ` · ${escapeHtml(b.grade)}` : ''}</div>
+            <div class="compare-bidder-badges">
+              <span class="pill ${qualCls}">${escapeHtml(b.qualification || 'Pending')}</span>
+              ${b.rank ? `<span class="pill pill-pass">Rank #${b.rank}</span>` : ''}
+            </div>
+            <div class="compare-bidder-metrics">
+              <div>Sub Total 1: <strong>${escapeHtml(sub1Str)}</strong></div>
+              <div>vs Estimate: <strong>${escapeHtml(pctStr)}</strong></div>
+              <div>✅ ${b.passCount} Pass · ❌ ${b.failCount} Fail · ⚠ ${b.warnCount} Check</div>
+              ${alertCount > 0 ? `<div style="color:#b91c1c;">⏳ ${alertCount} Expiry/Validity Alert${alertCount === 1 ? '' : 's'}</div>` : ''}
+            </div>
+          </th>
+        `;
+      })
+      .join('');
+
+    const colSpanTotal = 1 + matrix.comparedBidders.length;
+    const bodyRowsHtml =
+      matrix.sections.length === 0
+        ? `<tr><td colspan="${colSpanTotal}" style="text-align:center;padding:24px;" class="muted">No rows match the current comparison filter.</td></tr>`
+        : matrix.sections
+            .map((sec) => {
+              const secHeaderRow = `<tr class="compare-section-row"><td colspan="${colSpanTotal}">${escapeHtml(sec.title)}</td></tr>`;
+              const rowsHtml = sec.rows
+                .map((rowObj) => {
+                  const f = rowObj.field;
+                  const cellsHtml = rowObj.cells
+                    .map((cell) => {
+                      const valStr = formatComparisonValue(f, cell.value);
+                      const isLowestCell =
+                        f.key === 'subTotal1' &&
+                        matrix.lowestSubTotal1 !== null &&
+                        toNum(cell.value) === matrix.lowestSubTotal1;
+                      let cellCls = '';
+                      if (isLowestCell) cellCls = 'cmp-cell-lowest';
+                      else if (cell.status === 'fail' || (cell.dateAlert && cell.dateAlert.severity === 'fail') || cell.flag === 'issue') {
+                        cellCls = 'cmp-cell-fail';
+                      } else if (cell.status === 'warn' || (cell.dateAlert && cell.dateAlert.severity === 'warn') || cell.flag === 'highlight') {
+                        cellCls = 'cmp-cell-warn';
+                      } else if (cell.status === 'pass') {
+                        cellCls = 'cmp-cell-pass';
+                      }
+
+                      let statusBadge = '';
+                      if (cell.dateAlert) {
+                        statusBadge = `<span class="pill ${cell.dateAlert.severity === 'fail' ? 'pill-fail' : 'pill-warn'}">${escapeHtml(cell.dateAlert.shortBadge)}</span>`;
+                      } else if (cell.status === 'pass') {
+                        statusBadge = '<span class="pill pill-pass">Pass</span>';
+                      } else if (cell.status === 'fail') {
+                        statusBadge = '<span class="pill pill-fail">Fail</span>';
+                      } else if (cell.status === 'warn') {
+                        statusBadge = '<span class="pill pill-warn">Check</span>';
+                      }
+                      const lowestBadge = isLowestCell ? '<span class="pill pill-pass">Lowest</span>' : '';
+                      const flagBadge =
+                        cell.flag === 'issue'
+                          ? '<span class="pill pill-fail">Issue</span>'
+                          : cell.flag === 'highlight'
+                            ? '<span class="pill pill-warn">Flagged</span>'
+                            : '';
+                      const noteHtml = cell.comment
+                        ? `<div class="cmp-cell-note">Note: ${escapeHtml(cell.comment)}</div>`
+                        : '';
+
+                      return `
+                        <td class="${cellCls}">
+                          <div class="cmp-cell-val">${escapeHtml(valStr)}</div>
+                          ${statusBadge || lowestBadge || flagBadge ? `<div class="cmp-cell-meta">${statusBadge}${lowestBadge}${flagBadge}</div>` : ''}
+                          ${noteHtml}
+                        </td>
+                      `;
+                    })
+                    .join('');
+
+                  return `
+                    <tr>
+                      <td class="compare-sticky-col">
+                        <div><span class="compare-row-tag">Row ${f.row}</span><strong>${escapeHtml(f.label)}</strong></div>
+                        ${rowObj.reqDisplay ? `<div class="compare-req-sub">Req: ${escapeHtml(rowObj.reqDisplay)}</div>` : ''}
+                      </td>
+                      ${cellsHtml}
+                    </tr>
+                  `;
+                })
+                .join('');
+              return secHeaderRow + rowsHtml;
+            })
+            .join('');
+
+    els.compareSheet.innerHTML = `
+      <div class="summary-header-box">
+        <h3>${escapeHtml(cfg.project || 'Side-by-Side Bidder Comparison')}</h3>
+        <div class="muted">${escapeHtml(cfg.roadTitle || '')}</div>
+        <div style="margin-top:6px;"><strong>Contract No:</strong> ${escapeHtml(cfg.contractNumber || '—')}</div>
+      </div>
+
+      <div class="compare-kpi-grid">
+        <div class="compare-kpi-card">
+          <div class="compare-kpi-label">Engineer's Estimate (Sub Total 1)</div>
+          <div class="compare-kpi-val">${estSub1 !== null ? `Rs. ${formatNumber(estSub1)}` : 'Not Set'}</div>
+        </div>
+        <div class="compare-kpi-card">
+          <div class="compare-kpi-label">Lowest Responsive Bid (Rank #1)</div>
+          <div class="compare-kpi-val">${rank1 ? `Rs. ${formatNumber(rank1.subTotal1)}` : '—'}</div>
+        </div>
+        <div class="compare-kpi-card">
+          <div class="compare-kpi-label">Bidders Compared</div>
+          <div class="compare-kpi-val">${matrix.comparedBidders.length} of ${matrix.allBidders.length}</div>
+        </div>
+        <div class="compare-kpi-card">
+          <div class="compare-kpi-label">Responsive in Selection</div>
+          <div class="compare-kpi-val">${responsiveCount} / ${matrix.comparedBidders.length}</div>
+        </div>
+      </div>
+
+      <div class="compare-controls-card no-print">
+        <div class="compare-controls-top">
+          <strong>Select Bidders to Compare (${matrix.comparedBidders.length} selected):</strong>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-secondary" data-compare-preset="all">Select All</button>
+            <button type="button" class="btn btn-sm btn-secondary" data-compare-preset="responsive">Responsive Only</button>
+          </div>
+        </div>
+        <div class="compare-chip-row">${chipsHtml}</div>
+        <div class="compare-filter-tabs">${filterBtns}</div>
+      </div>
+
+      <div class="compare-table-wrap">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th class="compare-sticky-col">L1 Criterion &amp; Requirement</th>
+              ${headerColsHtml}
+            </tr>
+          </thead>
+          <tbody>${bodyRowsHtml}</tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function openCompareView(options = {}) {
+    if (!state.activeContractId) return;
+    if (!hasPermission('canRead')) {
+      showToast('Read permission is required to compare bidders.', true);
+      return;
+    }
+    renderCompareView();
+    switchView('compare', options);
   }
 
   function openSettings(contractId = null, options = {}) {
@@ -3796,6 +4042,10 @@
 
       if (rest === 'list') {
         switchView('list', { skipHistory: true });
+        return;
+      }
+      if (rest === 'compare') {
+        openCompareView({ skipHistory: true });
         return;
       }
       if (rest === 'settings') {
@@ -5992,6 +6242,72 @@
     if (!confirmDiscardIfDirty()) return;
     switchView('list');
   });
+  if (els.navCompareBtn) {
+    els.navCompareBtn.addEventListener('click', () => {
+      if (!confirmDiscardIfDirty()) return;
+      openCompareView();
+    });
+  }
+  if (els.listCompareBtn) {
+    els.listCompareBtn.addEventListener('click', () => openCompareView());
+  }
+  if (els.compareBackBtn) {
+    els.compareBackBtn.addEventListener('click', () => switchView('list'));
+  }
+  if (els.comparePrintBtn) {
+    els.comparePrintBtn.addEventListener('click', () => window.print());
+  }
+  if (els.compareSheet) {
+    els.compareSheet.addEventListener('change', (e) => {
+      const cb = e.target.closest('input[data-compare-toggle-id]');
+      if (!cb) return;
+      const checkedIds = Array.from(
+        els.compareSheet.querySelectorAll('input[data-compare-toggle-id]:checked')
+      ).map((el) => el.dataset.compareToggleId);
+      if (checkedIds.length === 0) {
+        cb.checked = true;
+        showToast('Keep at least 1 bidder selected for comparison.', true);
+        return;
+      }
+      state.compareSelectedIds = checkedIds;
+      renderCompareView();
+    });
+    els.compareSheet.addEventListener('click', (e) => {
+      const filterBtn = e.target.closest('button[data-compare-filter]');
+      if (filterBtn) {
+        state.compareFilter = filterBtn.dataset.compareFilter || 'all';
+        renderCompareView();
+        return;
+      }
+      const presetBtn = e.target.closest('button[data-compare-preset]');
+      if (presetBtn) {
+        const preset = presetBtn.dataset.comparePreset;
+        if (preset === 'responsive') {
+          const respIds = (state.contractors || [])
+            .filter((c) => c.qualification === 'Responsive')
+            .map((c) => String(c.id));
+          if (respIds.length === 0) {
+            showToast('No Responsive bidders in this contract yet.', true);
+            return;
+          }
+          state.compareSelectedIds = respIds;
+        } else {
+          state.compareSelectedIds = null;
+        }
+        renderCompareView();
+        return;
+      }
+      const sumBtn = e.target.closest('button[data-compare-summary-id]');
+      if (sumBtn) {
+        openSummary(sumBtn.dataset.compareSummaryId);
+        return;
+      }
+      const actBtn = e.target.closest('button[data-compare-action="back-list"]');
+      if (actBtn) {
+        switchView('list');
+      }
+    });
+  }
   els.backToListBtn.addEventListener('click', () => {
     if (!confirmDiscardIfDirty()) return;
     switchView('list');

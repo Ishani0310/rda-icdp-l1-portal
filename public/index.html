@@ -13,7 +13,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=44" />
+  <link rel="stylesheet" href="/styles.css?v=45" />
 </head>
 
 <body>
@@ -348,6 +348,10 @@
             <span class="side-nav-icon">📋</span>
             <span>Contractors List</span>
           </button>
+          <button id="nav-compare-btn" type="button" class="side-nav-item">
+            <span class="side-nav-icon">⚖️</span>
+            <span>Compare Bidders</span>
+          </button>
           <button id="nav-add-btn" type="button" class="side-nav-item">
             <span class="side-nav-icon">＋</span>
             <span>Add Contractor</span>
@@ -631,6 +635,7 @@
               <div class="toolbar">
                 <input id="search-input" type="search" class="search-input"
                   placeholder="Search contractor name, CIDA..." />
+                <button id="list-compare-btn" class="btn btn-secondary">⚖️ Compare Bidders</button>
                 <button id="open-settings-inline-btn" class="btn btn-secondary">Contract Settings</button>
                 <button id="list-add-contractor-btn" class="btn btn-primary">+ Add Contractor</button>
               </div>
@@ -710,6 +715,22 @@
           </div>
 
           <div id="summary-sheet" class="summary-sheet"></div>
+        </section>
+
+        <!-- VIEW 3B: SIDE-BY-SIDE BIDDER COMPARISON MATRIX -->
+        <section id="view-compare" class="view-section hidden">
+          <div class="form-topbar no-print">
+            <div>
+              <button id="compare-back-btn" class="btn btn-link">← Back to Contractors List</button>
+              <h2>Side-by-Side Bidder Comparison</h2>
+              <p class="muted">Compare Sub Total 1, % vs Engineer's Estimate, Pass/Fail checks, and Rank across bidders.</p>
+            </div>
+            <div class="form-top-actions">
+              <button id="compare-print-btn" class="btn btn-primary">Print / Save PDF</button>
+            </div>
+          </div>
+
+          <div id="compare-sheet" class="summary-sheet compare-sheet"></div>
         </section>
 
         <!-- VIEW 4: CREATE / EDIT CONTRACT & L1 REQUIREMENTS SETTINGS -->
@@ -1233,8 +1254,8 @@
     </nav>
   </div>
 
-  <script src="/l1-schema.js?v=9"></script>
-  <script src="/app.js?v=44"></script>
+  <script src="/l1-schema.js?v=10"></script>
+  <script src="/app.js?v=45"></script>
 </body>
 
 </html>
