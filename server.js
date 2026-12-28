@@ -99,13 +99,30 @@ async function isInitialSetupRequired() {
   return !(await storage.hasAdminUser());
 }
 
+const ONLINE_IDLE_TIMEOUT_MS = 90 * 1000;
+
 function createSession(user) {
   const token = crypto.randomBytes(24).toString('hex');
+  const now = Date.now();
   activeSessions.set(token, {
     user,
-    createdAt: Date.now()
+    createdAt: now,
+    lastSeenAt: now
   });
   return token;
+}
+
+function getOnlineUserIdSet(maxIdleMs = ONLINE_IDLE_TIMEOUT_MS) {
+  const now = Date.now();
+  const onlineIds = new Set();
+  for (const session of activeSessions.values()) {
+    if (!session || !session.user || !session.user.id) continue;
+    const lastSeen = Number(session.lastSeenAt || session.createdAt || 0);
+    if (now - lastSeen <= maxIdleMs) {
+      onlineIds.add(String(session.user.id));
+    }
+  }
+  return onlineIds;
 }
 
 function invalidateUserSessions(userId, exceptToken = '') {
@@ -258,6 +275,7 @@ async function requireAuth(req, res, next) {
       }
       session.user = { ...freshUser, source: 'db' };
     }
+    session.lastSeenAt = Date.now();
     req.authToken = token;
     req.user = session.user;
     return next();
@@ -1019,7 +1037,12 @@ app.post('/api/push/test', requireAuth, async (req, res) => {
 // Team Direct Messaging (Admin <-> Staff and Staff <-> Staff)
 app.get('/api/messages/threads', requireAuth, async (req, res, next) => {
   try {
-    const threads = await storage.listMessageThreads({ currentUser: req.user });
+    const onlineIds = getOnlineUserIdSet();
+    const rawThreads = await storage.listMessageThreads({ currentUser: req.user });
+    const threads = rawThreads.map((t) => ({
+      ...t,
+      isOnline: onlineIds.has(String(t.partnerId || t.staffId || ''))
+    }));
     const totalUnread = threads.reduce((sum, t) => sum + Number(t.unreadCount || 0), 0);
     res.json({ ok: true, threads, totalUnread });
   } catch (err) {

@@ -2746,6 +2746,21 @@ textarea.field-control {
   background: #eaf1fb;
   border-color: var(--primary);
 }
+.msg-thread-avatar-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+}
+.msg-thread-online-dot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #22c55e;
+  border: 2px solid #ffffff;
+}
 .msg-thread-avatar {
   width: 36px;
   height: 36px;

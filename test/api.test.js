@@ -1601,3 +1601,67 @@ test('Users can delete single notifications and clear all notifications without 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Message threads mark partners online only while they are logged into an active session', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l1-portal-online-'));
+  const port = 3510;
+  const proc = await startTestServer(port, tmpDir);
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const setupRes = await fetch(`${base}/api/auth/setup-admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Online Admin',
+        email: 'admin@rda.gov.lk',
+        designation: 'Project Engineer',
+        password: 'admin-pass-1'
+      })
+    }).then((r) => r.json());
+    const adminHeaders = { Authorization: `Bearer ${setupRes.token}`, 'Content-Type': 'application/json' };
+
+    await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Nethmi',
+        email: 'nethmi@rda.gov.lk',
+        designation: 'Kaveesha',
+        password: 'staff-pass-1'
+      })
+    });
+    const usersData = await fetch(`${base}/api/admin/users`, { headers: adminHeaders }).then((r) => r.json());
+    const staffId = usersData.users.find((u) => u.email === 'nethmi@rda.gov.lk').id;
+    await fetch(`${base}/api/admin/users/${staffId}/approve`, { method: 'POST', headers: adminHeaders });
+
+    // Before Staff logs in: isOnline must be false
+    const beforeLogin = await fetch(`${base}/api/messages/threads`, { headers: adminHeaders }).then((r) => r.json());
+    const beforeStaffThread = beforeLogin.threads.find((t) => t.partnerId === staffId);
+    assert.ok(beforeStaffThread);
+    assert.equal(beforeStaffThread.isOnline, false);
+
+    // After Staff logs in: isOnline becomes true
+    const staffLogin = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'nethmi@rda.gov.lk', password: 'staff-pass-1' })
+    }).then((r) => r.json());
+    const staffHeaders = { Authorization: `Bearer ${staffLogin.token}`, 'Content-Type': 'application/json' };
+
+    const whileLoggedIn = await fetch(`${base}/api/messages/threads`, { headers: adminHeaders }).then((r) => r.json());
+    assert.equal(whileLoggedIn.threads.find((t) => t.partnerId === staffId).isOnline, true);
+
+    // Staff sees Admin online too
+    const staffViewThreads = await fetch(`${base}/api/messages/threads`, { headers: staffHeaders }).then((r) => r.json());
+    assert.equal(staffViewThreads.threads.find((t) => t.partnerId === setupRes.user.id).isOnline, true);
+
+    // After Staff logs out: isOnline becomes false immediately
+    await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: staffHeaders });
+    const afterLogout = await fetch(`${base}/api/messages/threads`, { headers: adminHeaders }).then((r) => r.json());
+    assert.equal(afterLogout.threads.find((t) => t.partnerId === staffId).isOnline, false);
+  } finally {
+    proc.kill();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

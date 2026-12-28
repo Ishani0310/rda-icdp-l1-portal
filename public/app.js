@@ -208,6 +208,7 @@
     messagesThreadsList: document.getElementById('messages-threads-list'),
     messagesThreadsEmpty: document.getElementById('messages-threads-empty'),
     chatPartnerAvatar: document.getElementById('chat-partner-avatar'),
+    chatOnlineDot: document.getElementById('chat-online-dot'),
     chatPartnerName: document.getElementById('chat-partner-name'),
     chatPartnerSub: document.getElementById('chat-partner-sub'),
     chatPermControls: document.getElementById('chat-perm-controls'),
@@ -2918,6 +2919,9 @@
       updateMessageBadges();
       if (!els.viewMessages.classList.contains('hidden')) {
         renderMessageThreads();
+        if (state.activeMessageStaffId) {
+          renderChatThreadHeader();
+        }
       }
       if (!silent && prevUnread < state.unreadMessages) {
         showToast('💬 You have a new message.');
@@ -2973,7 +2977,10 @@
         }
         return `
           <button type="button" class="msg-thread-btn ${active ? 'active' : ''}" data-thread-staff-id="${escapeHtml(pid)}">
-            <span class="msg-thread-avatar">${avatarHtml}</span>
+            <span class="msg-thread-avatar-wrap">
+              <span class="msg-thread-avatar">${avatarHtml}</span>
+              ${t.isOnline ? '<span class="msg-thread-online-dot" title="Online" aria-label="Online"></span>' : ''}
+            </span>
             <span class="msg-thread-info">
               <span class="msg-thread-top">
                 <span class="msg-thread-name">${escapeHtml(t.title)}</span>
@@ -3015,6 +3022,9 @@
     const thread = (state.messageThreads || []).find((t) => (t.partnerId || t.staffId) === state.activeMessageStaffId);
     if (!thread) {
       els.chatPartnerAvatar.textContent = '💬';
+      if (els.chatOnlineDot) {
+        els.chatOnlineDot.classList.add('hidden');
+      }
       els.chatPartnerName.textContent = 'Select a Team Member';
       els.chatPartnerSub.textContent = 'Choose Admin or a Staff colleague on the left to chat.';
       els.chatForm.classList.add('hidden');
@@ -3031,6 +3041,11 @@
       email: thread.subtitle,
       avatarUrl: thread.avatarUrl
     });
+    if (els.chatOnlineDot) {
+      const isOnline = Boolean(thread.isOnline);
+      els.chatOnlineDot.classList.toggle('hidden', !isOnline);
+      els.chatOnlineDot.title = isOnline ? 'Online' : 'Offline';
+    }
     els.chatPartnerName.textContent = thread.title;
     els.chatPartnerSub.textContent = thread.subtitle || (thread.role === 'admin' ? 'Portal Admin' : 'Staff Member');
     const canSendHere = thread.canSend !== false;
