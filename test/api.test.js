@@ -1681,6 +1681,8 @@ test('Bid Validity & Security Expiry Auto-Alerts detect below-req, expired, and 
   assert.equal(belowAlert.severity, 'fail');
   assert.equal(belowAlert.isBelowReq, true);
   assert.equal(belowAlert.daysBelowReq, 8);
+  assert.match(belowAlert.message, /12-01-2027/);
+  assert.match(belowAlert.message, /20-01-2027/);
   assert.match(belowAlert.message, /8 day\(s\) earlier/);
 
   // 2. Expiring soon (within 14 days) while meeting contract requirement
@@ -1689,6 +1691,7 @@ test('Bid Validity & Security Expiry Auto-Alerts detect below-req, expired, and 
   assert.equal(soonAlert.severity, 'warn');
   assert.equal(soonAlert.isExpiringSoon, true);
   assert.equal(soonAlert.daysUntilExpiry, 13);
+  assert.match(soonAlert.message, /10-01-2027/);
 
   // 3. Expires today (0 days left)
   const todayAlert = L1Schema.getValidityDateAlert('cidaExpiryDate', '2026-12-28', cfg, { now: refNow });

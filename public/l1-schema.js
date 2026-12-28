@@ -195,6 +195,10 @@
   }
 
   function parseDateValue(val) {
+    if (val instanceof Date) {
+      if (Number.isNaN(val.getTime())) return null;
+      return new Date(Date.UTC(val.getUTCFullYear(), val.getUTCMonth(), val.getUTCDate()));
+    }
     const s = String(val || '').trim();
     if (!s) return null;
     let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:T.*)?$/);
