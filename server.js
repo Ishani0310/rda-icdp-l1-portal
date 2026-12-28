@@ -15,8 +15,61 @@ const APP_PASSWORD = (process.env.APP_PASSWORD || '').trim();
 const activeSessions = new Map();
 const resetRateLimits = new Map();
 const activeCalls = new Map();
+const typingState = new Map();
+const TYPING_TTL_MS = 4500;
 let vapidConfigured = false;
 let cachedVapidPublicKey = '';
+
+function setTypingStatus(senderId, recipientId, isTyping) {
+  const sid = String(senderId || '').trim();
+  const rid = String(recipientId || '').trim();
+  if (!sid || !rid) return;
+  const key = `${sid}->${rid}`;
+  if (isTyping) {
+    typingState.set(key, Date.now() + TYPING_TTL_MS);
+  } else {
+    typingState.delete(key);
+  }
+}
+
+function clearTypingFromUser(senderId) {
+  const prefix = `${String(senderId || '').trim()}->`;
+  for (const key of typingState.keys()) {
+    if (key.startsWith(prefix)) typingState.delete(key);
+  }
+}
+
+function isUserTypingTo(partnerId, viewerId) {
+  const pid = String(partnerId || '').trim();
+  const vid = String(viewerId || '').trim();
+  if (!pid || !vid) return false;
+  const key = `${pid}->${vid}`;
+  const exp = typingState.get(key);
+  if (!exp) return false;
+  if (exp <= Date.now()) {
+    typingState.delete(key);
+    return false;
+  }
+  return true;
+}
+
+function getTypingPartnersSetForUser(viewerId) {
+  const vid = String(viewerId || '').trim();
+  const now = Date.now();
+  const set = new Set();
+  if (!vid) return set;
+  const suffix = `->${vid}`;
+  for (const [key, exp] of typingState.entries()) {
+    if (exp <= now) {
+      typingState.delete(key);
+      continue;
+    }
+    if (key.endsWith(suffix)) {
+      set.add(key.slice(0, key.length - suffix.length));
+    }
+  }
+  return set;
+}
 
 async function ensureWebPushConfigured() {
   if (vapidConfigured && cachedVapidPublicKey) return cachedVapidPublicKey;
@@ -617,6 +670,7 @@ app.post('/api/auth/logout', requireAuth, async (req, res) => {
     message: `${formatActorLabel(req.user)} signed out.`
   });
   endCallsForUser(req.user.id, 'ended');
+  clearTypingFromUser(req.user.id);
   if (req.body && req.body.endpoint) {
     await storage.removePushSubscription({ userId: req.user.id, endpoint: req.body.endpoint }).catch(() => {});
   }
@@ -1038,13 +1092,36 @@ app.post('/api/push/test', requireAuth, async (req, res) => {
 app.get('/api/messages/threads', requireAuth, async (req, res, next) => {
   try {
     const onlineIds = getOnlineUserIdSet();
+    const typingIds = getTypingPartnersSetForUser(req.user.id);
     const rawThreads = await storage.listMessageThreads({ currentUser: req.user });
-    const threads = rawThreads.map((t) => ({
-      ...t,
-      isOnline: onlineIds.has(String(t.partnerId || t.staffId || ''))
-    }));
+    const threads = rawThreads.map((t) => {
+      const pid = String(t.partnerId || t.staffId || '');
+      return {
+        ...t,
+        isOnline: onlineIds.has(pid),
+        isTyping: typingIds.has(pid)
+      };
+    });
     const totalUnread = threads.reduce((sum, t) => sum + Number(t.unreadCount || 0), 0);
     res.json({ ok: true, threads, totalUnread });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/messages/typing/:partnerId', requireAuth, async (req, res, next) => {
+  try {
+    const partner = await storage.resolveConversationPartner(req.params.partnerId, req.user);
+    if (!partner) {
+      return res.status(404).json({ error: 'Recipient user not found.' });
+    }
+    const allowed = storage.checkChatAllowed(req.user, partner);
+    if (!allowed.ok) {
+      return res.status(403).json({ error: allowed.reason });
+    }
+    const isTyping = Boolean(req.body && req.body.isTyping);
+    setTypingStatus(req.user.id, partner.id, isTyping);
+    res.json({ ok: true, isTyping });
   } catch (err) {
     next(err);
   }
@@ -1056,7 +1133,8 @@ app.get('/api/messages/thread/:partnerId', requireAuth, async (req, res, next) =
       partnerId: req.params.partnerId,
       currentUser: req.user
     });
-    res.json({ ok: true, messages });
+    const partnerTyping = isUserTypingTo(req.params.partnerId, req.user.id);
+    res.json({ ok: true, messages, partnerTyping });
   } catch (err) {
     if (err && err.code === 'NOT_FOUND') {
       return res.status(404).json({ error: err.message });
@@ -1075,14 +1153,23 @@ app.post('/api/messages/thread/:partnerId', requireAuth, async (req, res, next) 
       senderUser: req.user,
       text: req.body && req.body.text,
       audioData: req.body && req.body.audioData,
-      audioDuration: req.body && req.body.audioDuration
+      audioDuration: req.body && req.body.audioDuration,
+      attachmentName: req.body && req.body.attachmentName,
+      attachmentType: req.body && req.body.attachmentType,
+      attachmentData: req.body && req.body.attachmentData,
+      attachmentSize: req.body && req.body.attachmentSize
     });
+    setTypingStatus(req.user.id, message.recipientId || req.params.partnerId, false);
     const senderLabel = (req.user && (req.user.fullName || req.user.email)) || 'Team Member';
     const previewBody = message.text
       ? message.text.slice(0, 140)
       : message.audioData
         ? '🎤 Sent you a voice message.'
-        : 'Sent you a message.';
+        : message.attachmentData
+          ? String(message.attachmentType || '').startsWith('image/')
+            ? '📷 Sent you a photo.'
+            : `📄 Sent a PDF${message.attachmentName ? `: ${message.attachmentName}` : '.'}`
+          : 'Sent you a message.';
     sendWebPushToUser(message.recipientId || req.params.partnerId, {
       kind: 'message',
       title: `💬 Message from ${senderLabel}`,

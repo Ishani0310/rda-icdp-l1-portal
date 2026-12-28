@@ -30,6 +30,7 @@
     activeMessageStaffId: null,
     activeMessages: [],
     activeThreadCalls: [],
+    activePartnerTyping: false,
     callHistory: [],
     callHistoryFilter: 'all',
     messagesSubView: 'chats',
@@ -243,10 +244,20 @@
     chatRecTimer: document.getElementById('chat-rec-timer'),
     chatRecCancelBtn: document.getElementById('chat-rec-cancel-btn'),
     chatRecSendBtn: document.getElementById('chat-rec-send-btn'),
+    chatTypingIndicator: document.getElementById('chat-typing-indicator'),
+    chatTypingText: document.getElementById('chat-typing-text'),
+    chatAttachPreview: document.getElementById('chat-attach-preview'),
     chatForm: document.getElementById('chat-form'),
+    chatFileInput: document.getElementById('chat-file-input'),
+    chatAttachBtn: document.getElementById('chat-attach-btn'),
     chatMicBtn: document.getElementById('chat-mic-btn'),
     chatInput: document.getElementById('chat-input'),
     chatSendBtn: document.getElementById('chat-send-btn'),
+    chatImageModal: document.getElementById('chat-image-modal'),
+    chatImageModalTitle: document.getElementById('chat-image-modal-title'),
+    chatImageModalDownload: document.getElementById('chat-image-modal-download'),
+    chatImageModalClose: document.getElementById('chat-image-modal-close'),
+    chatImageModalImg: document.getElementById('chat-image-modal-img'),
 
     profileBackBtn: document.getElementById('profile-back-btn'),
     profileAvatarPreview: document.getElementById('profile-avatar-preview'),
@@ -2853,14 +2864,16 @@
           if (!state.token) return;
           workerTickCount += 1;
           if (typeof pollCallState === 'function') pollCallState();
-          if (workerTickCount % 2 === 0) {
+          if (!els.viewMessages.classList.contains('hidden')) {
             loadMessageSummary(true);
-            if (!els.viewMessages.classList.contains('hidden') && state.activeMessageStaffId) {
+            if (state.activeMessageStaffId) {
               loadActiveThreadMessages(true);
             }
+          } else if (workerTickCount % 2 === 0) {
+            loadMessageSummary(true);
           }
         };
-        pollWorker.postMessage({ cmd: 'start', intervalMs: 2500 });
+        pollWorker.postMessage({ cmd: 'start', intervalMs: 2000 });
       } catch {
         pollWorker = null;
       }
@@ -3129,7 +3142,11 @@
                 <span class="msg-thread-name">${escapeHtml(t.title)}</span>
                 ${t.unreadCount > 0 ? `<span class="msg-thread-unread">${t.unreadCount}</span>` : roleTag}
               </span>
-              <span class="msg-thread-preview">${escapeHtml(preview)}</span>
+              <span class="msg-thread-preview">${
+                t.isTyping
+                  ? '<span class="msg-thread-typing">✍️ Typing...</span>'
+                  : escapeHtml(preview)
+              }</span>
             </span>
           </button>
         `;
@@ -3170,6 +3187,7 @@
       }
       els.chatPartnerName.textContent = 'Select a Team Member';
       els.chatPartnerSub.textContent = 'Choose Admin or a Staff colleague on the left to chat.';
+      if (els.chatTypingIndicator) els.chatTypingIndicator.classList.add('hidden');
       els.chatForm.classList.add('hidden');
       if (els.chatCallBtn) els.chatCallBtn.classList.add('hidden');
       if (els.chatClearBtn) els.chatClearBtn.classList.add('hidden');
@@ -3190,7 +3208,16 @@
       els.chatOnlineDot.title = isOnline ? 'Online' : 'Offline';
     }
     els.chatPartnerName.textContent = thread.title;
-    els.chatPartnerSub.textContent = thread.subtitle || (thread.role === 'admin' ? 'Portal Admin' : 'Staff Member');
+    const isPartnerTyping = Boolean(state.activePartnerTyping || thread.isTyping);
+    if (isPartnerTyping) {
+      els.chatPartnerSub.innerHTML = '<span class="chat-typing-sub">✍️ Typing...</span>';
+    } else {
+      els.chatPartnerSub.textContent = thread.subtitle || (thread.role === 'admin' ? 'Portal Admin' : 'Staff Member');
+    }
+    if (els.chatTypingIndicator && els.chatTypingText) {
+      els.chatTypingIndicator.classList.toggle('hidden', !isPartnerTyping);
+      els.chatTypingText.textContent = `${thread.title} is typing...`;
+    }
     const canSendHere = thread.canSend !== false;
     els.chatInput.placeholder = `Message ${thread.title}...`;
     els.chatForm.classList.toggle('hidden', !canSendHere);
@@ -3530,6 +3557,40 @@
         m.audioData && /^data:audio\/[a-z0-9.+-]+(?:;[^,]*)?;base64,[A-Za-z0-9+/=]+$/i.test(String(m.audioData))
           ? String(m.audioData)
           : '';
+      const validAttachMatch = m.attachmentData
+        ? String(m.attachmentData).match(/^data:(image\/(?:png|jpeg|jpg|webp|gif)|application\/pdf);base64,[A-Za-z0-9+/=]+$/i)
+        : null;
+      const validAttachSrc = validAttachMatch ? String(m.attachmentData) : '';
+      const attachMime = validAttachMatch ? validAttachMatch[1].toLowerCase() : '';
+      const attachName = m.attachmentName || (attachMime === 'application/pdf' ? 'document.pdf' : 'photo.jpg');
+      const attachSizeLabel = formatBytesHuman(m.attachmentSize);
+
+      const attachHtml = validAttachSrc
+        ? attachMime.startsWith('image/')
+          ? `
+            <div class="chat-img-wrap">
+              <img class="chat-img-thumb" src="${escapeHtml(validAttachSrc)}" data-lightbox-msg-id="${escapeHtml(m.id)}" alt="${escapeHtml(attachName)}" />
+              <div class="chat-img-actions">
+                <span>📷 ${escapeHtml(attachName)}${attachSizeLabel ? ` (${escapeHtml(attachSizeLabel)})` : ''}</span>
+                <a href="${escapeHtml(validAttachSrc)}" download="${escapeHtml(attachName)}">⬇ Save</a>
+              </div>
+            </div>
+          `
+          : `
+            <div class="chat-pdf-card">
+              <span class="chat-pdf-icon" aria-hidden="true">📄</span>
+              <div class="chat-pdf-meta">
+                <div class="chat-pdf-name" title="${escapeHtml(attachName)}">${escapeHtml(attachName)}</div>
+                <div class="chat-pdf-size">PDF Document${attachSizeLabel ? ` · ${escapeHtml(attachSizeLabel)}` : ''}</div>
+                <div class="chat-pdf-actions">
+                  <button type="button" class="btn btn-sm btn-secondary chat-pdf-btn" data-open-pdf-msg-id="${escapeHtml(m.id)}">👁 Open PDF</button>
+                  <a class="btn btn-sm btn-secondary chat-pdf-btn" href="${escapeHtml(validAttachSrc)}" download="${escapeHtml(attachName)}">⬇ Download</a>
+                </div>
+              </div>
+            </div>
+          `
+        : '';
+
       let bubbleBodyHtml = '';
       if (validAudioSrc) {
         const durSec = Number(m.audioDuration || 0);
@@ -3538,8 +3599,14 @@
           <div class="chat-voice-wrap">
             <div class="chat-voice-top">🎤 Voice message${durLabel ? ` · ${escapeHtml(durLabel)}` : ''}</div>
             <audio class="chat-audio-player" controls preload="metadata" src="${escapeHtml(validAudioSrc)}"></audio>
+            ${attachHtml}
             ${m.text ? `<div class="chat-voice-caption">${escapeHtml(m.text)}</div>` : ''}
           </div>
+        `;
+      } else if (attachHtml) {
+        bubbleBodyHtml = `
+          ${attachHtml}
+          ${m.text ? `<div class="chat-voice-caption">${escapeHtml(m.text)}</div>` : ''}
         `;
       } else {
         bubbleBodyHtml = escapeHtml(m.text);
@@ -3562,10 +3629,33 @@
     els.chatThreadBody.scrollTop = els.chatThreadBody.scrollHeight;
   }
 
+  function formatBytesHuman(bytes) {
+    const n = Number(bytes || 0);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function dataUrlToBlob(dataUrl) {
+    const parts = String(dataUrl || '').split(',');
+    if (parts.length !== 2) return null;
+    const mimeMatch = parts[0].match(/^data:([^;]+);base64$/i);
+    if (!mimeMatch) return null;
+    const binary = atob(parts[1]);
+    const len = binary.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mimeMatch[1] });
+  }
+
   async function loadActiveThreadMessages(silent = false) {
     if (!state.activeMessageStaffId) {
       state.activeMessages = [];
       state.activeThreadCalls = [];
+      state.activePartnerTyping = false;
       renderChatThreadHeader();
       renderChatMessages();
       return;
@@ -3578,6 +3668,7 @@
       ]);
       const nextMsgs = res.messages || [];
       const nextCalls = (callRes && callRes.calls) || [];
+      state.activePartnerTyping = Boolean(res.partnerTyping);
       const prevSig = `${(state.activeMessages || []).map((m) => `${m.id}:${Boolean(m.readByRecipient)}`).join('|')}#${(state.activeThreadCalls || []).map((c) => `${c.id}:${c.endedAt}`).join('|')}`;
       const nextSig = `${nextMsgs.map((m) => `${m.id}:${Boolean(m.readByRecipient)}`).join('|')}#${nextCalls.map((c) => `${c.id}:${c.endedAt}`).join('|')}`;
       state.activeMessages = nextMsgs;
@@ -4630,7 +4721,10 @@
     const btn = e.target.closest('button[data-thread-staff-id]');
     if (!btn) return;
     cancelVoiceRecording();
+    clearPendingAttachment();
+    stopTypingBroadcast();
     state.activeMessageStaffId = btn.dataset.threadStaffId;
+    state.activePartnerTyping = false;
     setMobileChatOpen(true);
     renderMessageThreads();
     await loadActiveThreadMessages();
@@ -4706,6 +4800,33 @@
   }
 
   els.chatThreadBody.addEventListener('click', async (e) => {
+    const imgThumb = e.target.closest('img[data-lightbox-msg-id]');
+    if (imgThumb) {
+      const msg = (state.activeMessages || []).find((m) => m.id === imgThumb.dataset.lightboxMsgId);
+      if (msg && msg.attachmentData && els.chatImageModal && els.chatImageModalImg) {
+        els.chatImageModalImg.src = msg.attachmentData;
+        if (els.chatImageModalTitle) els.chatImageModalTitle.textContent = msg.attachmentName || 'Photo Preview';
+        if (els.chatImageModalDownload) {
+          els.chatImageModalDownload.href = msg.attachmentData;
+          els.chatImageModalDownload.download = msg.attachmentName || 'photo.jpg';
+        }
+        els.chatImageModal.classList.remove('hidden');
+      }
+      return;
+    }
+    const openPdfBtn = e.target.closest('button[data-open-pdf-msg-id]');
+    if (openPdfBtn) {
+      const msg = (state.activeMessages || []).find((m) => m.id === openPdfBtn.dataset.openPdfMsgId);
+      if (msg && msg.attachmentData) {
+        const blob = dataUrlToBlob(msg.attachmentData);
+        if (blob) {
+          const blobUrl = URL.createObjectURL(blob);
+          window.open(blobUrl, '_blank', 'noopener');
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+        }
+      }
+      return;
+    }
     const delCallBtn = e.target.closest('button[data-delete-call-id]');
     if (delCallBtn) {
       const callId = delCallBtn.dataset.deleteCallId;
@@ -4898,18 +5019,219 @@
     });
   }
 
+  if (els.chatImageModalClose && els.chatImageModal) {
+    els.chatImageModalClose.addEventListener('click', () => els.chatImageModal.classList.add('hidden'));
+    els.chatImageModal.addEventListener('click', (e) => {
+      if (e.target === els.chatImageModal) els.chatImageModal.classList.add('hidden');
+    });
+  }
+
+  let pendingChatAttachment = null;
+  let typingBroadcastState = {
+    sentTrueAt: 0,
+    partnerId: null,
+    idleTimer: null
+  };
+
+  function sendTypingSignal(partnerId, isTyping) {
+    if (!state.token || !partnerId) return;
+    api(`/api/messages/typing/${encodeURIComponent(partnerId)}`, {
+      method: 'POST',
+      body: JSON.stringify({ isTyping: Boolean(isTyping) })
+    }).catch(() => {});
+  }
+
+  function stopTypingBroadcast() {
+    if (typingBroadcastState.idleTimer) {
+      clearTimeout(typingBroadcastState.idleTimer);
+      typingBroadcastState.idleTimer = null;
+    }
+    if (typingBroadcastState.partnerId) {
+      sendTypingSignal(typingBroadcastState.partnerId, false);
+    }
+    typingBroadcastState.partnerId = null;
+    typingBroadcastState.sentTrueAt = 0;
+  }
+
+  function renderPendingAttachmentPreview() {
+    if (!els.chatAttachPreview) return;
+    if (!pendingChatAttachment) {
+      els.chatAttachPreview.classList.add('hidden');
+      els.chatAttachPreview.innerHTML = '';
+      return;
+    }
+    els.chatAttachPreview.classList.remove('hidden');
+    const isImg = String(pendingChatAttachment.type || '').startsWith('image/');
+    const thumbHtml = isImg
+      ? `<img class="chat-attach-thumb" src="${escapeHtml(pendingChatAttachment.dataUrl)}" alt="" />`
+      : `<span class="chat-pdf-icon" aria-hidden="true">📄</span>`;
+    els.chatAttachPreview.innerHTML = `
+      <div class="chat-attach-preview-left">
+        ${thumbHtml}
+        <div class="chat-attach-info">
+          <div class="chat-attach-name">${escapeHtml(pendingChatAttachment.name)}</div>
+          <div class="chat-attach-size">${escapeHtml(formatBytesHuman(pendingChatAttachment.size))} · Ready to send</div>
+        </div>
+      </div>
+      <button type="button" class="btn btn-sm btn-secondary" id="chat-attach-remove-btn">✕ Remove</button>
+    `;
+  }
+
+  function clearPendingAttachment() {
+    pendingChatAttachment = null;
+    if (els.chatFileInput) els.chatFileInput.value = '';
+    renderPendingAttachmentPreview();
+  }
+
+  function compressImageToDataUrl(file, maxSide = 1600, quality = 0.84) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          let w = img.width;
+          let h = img.height;
+          if (w > maxSide || h > maxSide) {
+            if (w >= h) {
+              h = Math.round((h * maxSide) / w);
+              w = maxSide;
+            } else {
+              w = Math.round((w * maxSide) / h);
+              h = maxSide;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const outUrl = canvas.toDataURL('image/jpeg', quality);
+          resolve(outUrl);
+        };
+        img.onerror = () => reject(new Error('Could not process selected photo.'));
+        img.src = reader.result;
+      };
+      reader.onerror = () => reject(new Error('Could not read selected photo.'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleChatFileSelected(file) {
+    if (!file) return;
+    const type = String(file.type || '').toLowerCase();
+    const isPdf = type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+    const isAllowedImg = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif'].includes(type);
+    if (!isPdf && !isAllowedImg) {
+      showToast('Only PNG/JPG/WEBP/GIF photos or PDF files are supported.', true);
+      return;
+    }
+    try {
+      let dataUrl = '';
+      let finalType = isPdf ? 'application/pdf' : type === 'image/jpg' ? 'image/jpeg' : type;
+      let finalSize = file.size;
+      if (isPdf) {
+        if (file.size > 2.5 * 1024 * 1024) {
+          showToast('PDF file is too large (maximum 2.5 MB).', true);
+          return;
+        }
+        dataUrl = await blobToDataUrl(file);
+      } else if (type !== 'image/gif' && file.size > 1.2 * 1024 * 1024) {
+        dataUrl = await compressImageToDataUrl(file, 1600, 0.84);
+        finalType = 'image/jpeg';
+        finalSize = Math.round((dataUrl.length * 3) / 4);
+      } else {
+        if (file.size > 2.5 * 1024 * 1024) {
+          showToast('Photo is too large (maximum 2.5 MB).', true);
+          return;
+        }
+        dataUrl = await blobToDataUrl(file);
+      }
+      if (dataUrl.length > 3600000) {
+        showToast('Selected file is too large after encoding (max 2.5 MB).', true);
+        return;
+      }
+      pendingChatAttachment = {
+        name: file.name || (isPdf ? 'document.pdf' : 'photo.jpg'),
+        type: finalType,
+        size: finalSize,
+        dataUrl
+      };
+      renderPendingAttachmentPreview();
+      els.chatInput.focus();
+    } catch (err) {
+      showToast(err.message || 'Could not attach selected file.', true);
+    }
+  }
+
+  if (els.chatAttachBtn && els.chatFileInput) {
+    els.chatAttachBtn.addEventListener('click', () => {
+      const staffId = state.activeMessageStaffId || (state.user && state.user.role !== 'admin' ? state.user.id : null);
+      if (!staffId) {
+        showToast('Select a conversation first.', true);
+        return;
+      }
+      els.chatFileInput.click();
+    });
+    els.chatFileInput.addEventListener('change', async () => {
+      const file = els.chatFileInput.files && els.chatFileInput.files[0];
+      if (file) await handleChatFileSelected(file);
+    });
+  }
+
+  if (els.chatAttachPreview) {
+    els.chatAttachPreview.addEventListener('click', (e) => {
+      if (e.target.closest('#chat-attach-remove-btn')) {
+        clearPendingAttachment();
+      }
+    });
+  }
+
+  if (els.chatInput) {
+    els.chatInput.addEventListener('input', () => {
+      const pid = state.activeMessageStaffId || (state.user && state.user.role !== 'admin' ? state.user.id : null);
+      if (!pid) return;
+      const hasVal = els.chatInput.value.trim().length > 0;
+      if (!hasVal) {
+        stopTypingBroadcast();
+        return;
+      }
+      const now = Date.now();
+      if (typingBroadcastState.partnerId !== pid || now - typingBroadcastState.sentTrueAt > 2000) {
+        typingBroadcastState.partnerId = pid;
+        typingBroadcastState.sentTrueAt = now;
+        sendTypingSignal(pid, true);
+      }
+      if (typingBroadcastState.idleTimer) clearTimeout(typingBroadcastState.idleTimer);
+      typingBroadcastState.idleTimer = setTimeout(() => {
+        stopTypingBroadcast();
+      }, 3000);
+    });
+    els.chatInput.addEventListener('blur', () => {
+      stopTypingBroadcast();
+    });
+  }
+
   els.chatForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const text = els.chatInput.value.trim();
     const staffId = state.activeMessageStaffId || (state.user && state.user.role !== 'admin' ? state.user.id : null);
-    if (!text || !staffId) return;
+    if ((!text && !pendingChatAttachment) || !staffId) return;
+    stopTypingBroadcast();
     try {
       els.chatSendBtn.disabled = true;
+      const bodyPayload = { text };
+      if (pendingChatAttachment) {
+        bodyPayload.attachmentName = pendingChatAttachment.name;
+        bodyPayload.attachmentType = pendingChatAttachment.type;
+        bodyPayload.attachmentSize = pendingChatAttachment.size;
+        bodyPayload.attachmentData = pendingChatAttachment.dataUrl;
+      }
       await api(`/api/messages/thread/${encodeURIComponent(staffId)}`, {
         method: 'POST',
-        body: JSON.stringify({ text })
+        body: JSON.stringify(bodyPayload)
       });
       els.chatInput.value = '';
+      clearPendingAttachment();
       await loadActiveThreadMessages();
     } catch (err) {
       showToast(err.message, true);

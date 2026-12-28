@@ -1762,3 +1762,122 @@ test('Bid Validity & Security Expiry Auto-Alerts detect below-req, expired, and 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Chat supports photo/PDF attachments and live typing indicators', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l1-portal-chatfiles-'));
+  const port = 3520;
+  const proc = await startTestServer(port, tmpDir);
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const setupRes = await fetch(`${base}/api/auth/setup-admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Chat Admin',
+        email: 'admin@rda.gov.lk',
+        designation: 'Project Engineer',
+        password: 'admin-pass-1'
+      })
+    }).then((r) => r.json());
+    const adminId = setupRes.user.id;
+    const adminHeaders = { Authorization: `Bearer ${setupRes.token}`, 'Content-Type': 'application/json' };
+
+    await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Chat Staff',
+        email: 'staff@rda.gov.lk',
+        designation: 'Technical Officer',
+        password: 'staff-pass-1'
+      })
+    });
+    const usersData = await fetch(`${base}/api/admin/users`, { headers: adminHeaders }).then((r) => r.json());
+    const staffId = usersData.users.find((u) => u.email === 'staff@rda.gov.lk').id;
+    await fetch(`${base}/api/admin/users/${staffId}/approve`, { method: 'POST', headers: adminHeaders });
+
+    const staffLogin = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'staff@rda.gov.lk', password: 'staff-pass-1' })
+    }).then((r) => r.json());
+    const staffHeaders = { Authorization: `Bearer ${staffLogin.token}`, 'Content-Type': 'application/json' };
+
+    // 1. Typing indicator propagates across thread list and active thread polling
+    const typeRes = await fetch(`${base}/api/messages/typing/${staffId}`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ isTyping: true })
+    });
+    assert.equal(typeRes.status, 200);
+
+    const staffThreadsTyping = await fetch(`${base}/api/messages/threads`, { headers: staffHeaders }).then((r) => r.json());
+    const adminThreadRow = staffThreadsTyping.threads.find((t) => t.partnerId === adminId);
+    assert.equal(adminThreadRow.isTyping, true);
+
+    const staffActiveTyping = await fetch(`${base}/api/messages/thread/${adminId}`, { headers: staffHeaders }).then((r) => r.json());
+    assert.equal(staffActiveTyping.partnerTyping, true);
+
+    // 2. Sending a PNG photo clears Admin typing state and stores attachment metadata
+    const samplePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const photoMsgRes = await fetch(`${base}/api/messages/thread/${staffId}`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        text: 'Site inspection photo',
+        attachmentName: 'bridge-site.png',
+        attachmentType: 'image/png',
+        attachmentData: samplePng,
+        attachmentSize: 68
+      })
+    });
+    assert.equal(photoMsgRes.status, 201);
+    const photoJson = await photoMsgRes.json();
+    assert.equal(photoJson.message.attachmentName, 'bridge-site.png');
+    assert.equal(photoJson.message.attachmentType, 'image/png');
+    assert.equal(photoJson.message.attachmentData, samplePng);
+
+    // Sending cleared typing indicator
+    const afterSendThread = await fetch(`${base}/api/messages/thread/${adminId}`, { headers: staffHeaders }).then((r) => r.json());
+    assert.equal(afterSendThread.partnerTyping, false);
+    assert.equal(afterSendThread.messages.length, 1);
+
+    // 3. Staff sends a PDF without text (attachment-only message)
+    const samplePdf = `data:application/pdf;base64,${Buffer.from('%PDF-1.4 sample').toString('base64')}`;
+    const pdfMsgRes = await fetch(`${base}/api/messages/thread/${adminId}`, {
+      method: 'POST',
+      headers: staffHeaders,
+      body: JSON.stringify({
+        text: '',
+        attachmentName: 'boq-summary.pdf',
+        attachmentType: 'application/pdf',
+        attachmentData: samplePdf
+      })
+    });
+    assert.equal(pdfMsgRes.status, 201);
+    const pdfJson = await pdfMsgRes.json();
+    assert.equal(pdfJson.message.attachmentType, 'application/pdf');
+    assert.equal(pdfJson.message.attachmentName, 'boq-summary.pdf');
+
+    const adminThreads = await fetch(`${base}/api/messages/threads`, { headers: adminHeaders }).then((r) => r.json());
+    const staffRow = adminThreads.threads.find((t) => t.partnerId === staffId);
+    assert.match(staffRow.lastMessage, /PDF: boq-summary\.pdf/);
+
+    // 4. Reject unsafe SVG / HTML attachments
+    const unsafeRes = await fetch(`${base}/api/messages/thread/${staffId}`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        text: '',
+        attachmentName: 'bad.svg',
+        attachmentType: 'image/svg+xml',
+        attachmentData: `data:image/svg+xml;base64,${Buffer.from('<svg></svg>').toString('base64')}`
+      })
+    });
+    assert.equal(unsafeRes.status, 400);
+  } finally {
+    proc.kill();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

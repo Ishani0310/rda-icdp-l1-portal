@@ -13,7 +13,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=43" />
+  <link rel="stylesheet" href="/styles.css?v=44" />
 </head>
 
 <body>
@@ -983,6 +983,11 @@
                 🔒 Replying to Admin is currently disabled for your account. You can read Admin's messages above.
               </div>
 
+              <div id="chat-typing-indicator" class="chat-typing-indicator hidden" aria-live="polite">
+                <span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+                <span id="chat-typing-text">Typing...</span>
+              </div>
+
               <div id="chat-rec-bar" class="chat-rec-bar hidden">
                 <div class="chat-rec-status">
                   <span class="chat-rec-dot" aria-hidden="true"></span>
@@ -995,7 +1000,11 @@
                 </div>
               </div>
 
+              <div id="chat-attach-preview" class="chat-attach-preview hidden"></div>
+
               <form id="chat-form" class="chat-composer">
+                <input id="chat-file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf" class="hidden" />
+                <button id="chat-attach-btn" type="button" class="btn chat-mic-btn" title="Attach photo or PDF" aria-label="Attach photo or PDF">📎</button>
                 <button id="chat-mic-btn" type="button" class="btn chat-mic-btn" title="Record voice message" aria-label="Record voice message">🎤</button>
                 <input id="chat-input" type="text" maxlength="2000" placeholder="Type a message..." autocomplete="off" />
                 <button id="chat-send-btn" type="submit" class="btn btn-primary chat-send-btn">Send ➤</button>
@@ -1186,6 +1195,22 @@
         </div>
       </div>
     </div>
+    <!-- Chat Photo Lightbox Modal -->
+    <div id="chat-image-modal" class="confirm-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="chat-image-modal-title">
+      <div class="confirm-modal-card chat-lightbox-card">
+        <div class="chat-lightbox-head">
+          <strong id="chat-image-modal-title">Photo Preview</strong>
+          <div class="chat-lightbox-actions">
+            <a id="chat-image-modal-download" class="btn btn-sm btn-secondary" download="photo.jpg">⬇ Save</a>
+            <button id="chat-image-modal-close" type="button" class="btn btn-sm btn-secondary" aria-label="Close photo preview">✕</button>
+          </div>
+        </div>
+        <div class="chat-lightbox-body">
+          <img id="chat-image-modal-img" alt="Shared photo" />
+        </div>
+      </div>
+    </div>
+
     <!-- Mobile Bottom App Navigation Bar (phones <= 720px) -->
     <nav id="mobile-bottom-nav" class="mobile-bottom-nav no-print" aria-label="Mobile quick navigation">
       <button id="mob-nav-dashboard" type="button" class="mob-nav-btn active" data-mob-nav="dashboard">
@@ -1209,7 +1234,7 @@
   </div>
 
   <script src="/l1-schema.js?v=9"></script>
-  <script src="/app.js?v=43"></script>
+  <script src="/app.js?v=44"></script>
 </body>
 
 </html>
