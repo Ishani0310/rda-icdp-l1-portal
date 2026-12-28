@@ -13,7 +13,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=47" />
+  <link rel="stylesheet" href="/styles.css?v=48" />
 </head>
 
 <body>
@@ -373,6 +373,10 @@
             <span class="side-nav-icon">👥</span>
             <span>User Approvals</span>
             <span id="pending-users-badge" class="side-badge hidden">0</span>
+          </button>
+          <button id="nav-audit-btn" type="button" class="side-nav-item">
+            <span class="side-nav-icon">📜</span>
+            <span>Audit Trail</span>
           </button>
         </div>
 
@@ -802,6 +806,44 @@
 
             <div id="users-empty" class="empty-state hidden">
               <p>No user accounts found for this filter.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 5B: ADMIN EDIT / DELETE AUDIT TRAIL -->
+        <section id="view-audit" class="view-section hidden">
+          <div class="form-topbar">
+            <div>
+              <button id="audit-back-btn" type="button" class="btn btn-link">← Back to Dashboard</button>
+              <h2>Edit &amp; Delete Audit Trail (Change History)</h2>
+              <p class="muted">Track who created, edited, or deleted any Contract or Contractor field (Old Value → New Value).</p>
+            </div>
+            <div class="form-top-actions">
+              <button id="audit-refresh-btn" type="button" class="btn btn-secondary">↻ Refresh History</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="audit-toolbar">
+              <div class="audit-filter-groups">
+                <div class="user-filter-tabs" role="tablist">
+                  <button type="button" class="btn btn-sm btn-primary" data-audit-action="all">All Actions</button>
+                  <button type="button" class="btn btn-sm btn-secondary" data-audit-action="update">Edited</button>
+                  <button type="button" class="btn btn-sm btn-secondary" data-audit-action="delete">Deleted</button>
+                  <button type="button" class="btn btn-sm btn-secondary" data-audit-action="create">Created</button>
+                </div>
+                <div class="user-filter-tabs" role="tablist">
+                  <button type="button" class="btn btn-sm btn-primary" data-audit-type="all">All Items</button>
+                  <button type="button" class="btn btn-sm btn-secondary" data-audit-type="contractor">Contractors</button>
+                  <button type="button" class="btn btn-sm btn-secondary" data-audit-type="contract">Contracts</button>
+                </div>
+              </div>
+              <input id="audit-search-input" type="search" class="search-input" placeholder="Search user, contract, contractor, or field..." />
+            </div>
+
+            <div id="audit-list" class="audit-list"></div>
+            <div id="audit-empty" class="empty-state hidden">
+              <p>No edit, create, or delete audit history recorded for this filter yet.</p>
             </div>
           </div>
         </section>
@@ -1255,7 +1297,7 @@
   </div>
 
   <script src="/l1-schema.js?v=10"></script>
-  <script src="/app.js?v=46"></script>
+  <script src="/app.js?v=47"></script>
 </body>
 
 </html>

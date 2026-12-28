@@ -827,6 +827,20 @@ app.post('/api/auth/forgot-password/reset-with-key', async (req, res, next) => {
   }
 });
 
+app.get('/api/admin/audit-logs', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const logs = await storage.listAuditTrail({
+      entityType: req.query && req.query.entityType,
+      action: req.query && req.query.action,
+      search: req.query && req.query.search,
+      limit: req.query && req.query.limit
+    });
+    res.json({ ok: true, logs });
+  } catch (err) {
+    next(err);
+  }
+});
+
 app.get('/api/admin/users', requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const users = await storage.listUsers();
@@ -1482,7 +1496,7 @@ app.post('/api/contracts', requireAuth, requirePermission('canCreate'), async (r
 
 app.put('/api/contracts/:contractId', requireAuth, requirePermission('canEdit'), async (req, res) => {
   try {
-    const contract = await storage.updateContract(req.params.contractId, req.body || {});
+    const contract = await storage.updateContract(req.params.contractId, req.body || {}, req.user);
     if (!contract) return res.status(404).json({ error: 'Contract not found' });
     const contractors = await storage.listContractors(req.params.contractId);
     res.json({ contract, contractors });
@@ -1493,7 +1507,7 @@ app.put('/api/contracts/:contractId', requireAuth, requirePermission('canEdit'),
 
 app.delete('/api/contracts/:contractId', requireAuth, requirePermission('canDelete'), async (req, res) => {
   try {
-    const ok = await storage.deleteContract(req.params.contractId);
+    const ok = await storage.deleteContract(req.params.contractId, req.user);
     if (!ok) return res.status(404).json({ error: 'Contract not found' });
     res.json({ ok: true });
   } catch (err) {
@@ -1543,7 +1557,7 @@ app.post('/api/contracts/:contractId/contractors', requireAuth, requirePermissio
 
 app.put('/api/contracts/:contractId/contractors/:id', requireAuth, requirePermission('canEdit'), async (req, res) => {
   try {
-    const updated = await storage.updateContractor(req.params.contractId, req.params.id, req.body || {});
+    const updated = await storage.updateContractor(req.params.contractId, req.params.id, req.body || {}, req.user);
     if (!updated) return res.status(404).json({ error: 'Contractor not found' });
     res.json({ contractor: updated });
   } catch (err) {
@@ -1553,7 +1567,7 @@ app.put('/api/contracts/:contractId/contractors/:id', requireAuth, requirePermis
 
 app.delete('/api/contracts/:contractId/contractors/:id', requireAuth, requirePermission('canDelete'), async (req, res) => {
   try {
-    const ok = await storage.deleteContractor(req.params.contractId, req.params.id);
+    const ok = await storage.deleteContractor(req.params.contractId, req.params.id, req.user);
     if (!ok) return res.status(404).json({ error: 'Contractor not found' });
     res.json({ ok: true });
   } catch (err) {

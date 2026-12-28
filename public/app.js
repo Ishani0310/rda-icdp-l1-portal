@@ -38,6 +38,9 @@
     unreadMessages: 0,
     adminUsers: [],
     userFilter: 'all',
+    auditLogs: [],
+    auditActionFilter: 'all',
+    auditTypeFilter: 'all',
     contracts: [],
     activeContractId: null,
     activeContract: null,
@@ -129,6 +132,7 @@
     sideContractsList: document.getElementById('side-contracts-list'),
     sideAdminGroup: document.getElementById('side-admin-group'),
     navUsersBtn: document.getElementById('nav-users-btn'),
+    navAuditBtn: document.getElementById('nav-audit-btn'),
     pendingUsersBadge: document.getElementById('pending-users-badge'),
     sideAuthGroup: document.getElementById('side-auth-group'),
     sideUserInfo: document.getElementById('side-user-info'),
@@ -193,6 +197,7 @@
     viewCompare: document.getElementById('view-compare'),
     viewSettings: document.getElementById('view-settings'),
     viewUsers: document.getElementById('view-users'),
+    viewAudit: document.getElementById('view-audit'),
     viewProfile: document.getElementById('view-profile'),
     viewMessages: document.getElementById('view-messages'),
 
@@ -335,6 +340,11 @@
     usersTableWrap: document.getElementById('users-table-wrap'),
     usersTbody: document.getElementById('users-tbody'),
     usersEmpty: document.getElementById('users-empty'),
+    auditBackBtn: document.getElementById('audit-back-btn'),
+    auditRefreshBtn: document.getElementById('audit-refresh-btn'),
+    auditSearchInput: document.getElementById('audit-search-input'),
+    auditList: document.getElementById('audit-list'),
+    auditEmpty: document.getElementById('audit-empty'),
     permModal: document.getElementById('perm-modal'),
     permModalTitle: document.getElementById('perm-modal-title'),
     permModalUser: document.getElementById('perm-modal-user'),
@@ -855,6 +865,7 @@
     if (viewName === 'dashboard') return '#dashboard';
     if (viewName === 'contracts') return '#contracts';
     if (viewName === 'users') return '#users';
+    if (viewName === 'audit') return '#audit';
     if (viewName === 'profile') return '#profile';
     if (viewName === 'messages') return '#messages';
     if (viewName === 'settings') {
@@ -913,6 +924,7 @@
       viewName !== 'dashboard' &&
       viewName !== 'contracts' &&
       viewName !== 'users' &&
+      viewName !== 'audit' &&
       viewName !== 'profile' &&
       viewName !== 'messages' &&
       !(viewName === 'settings' && !state.editingContractId);
@@ -930,6 +942,7 @@
     els.navAddBtn.classList.toggle('active', viewName === 'form');
     els.navSettingsBtn.classList.toggle('active', viewName === 'settings' && Boolean(state.editingContractId));
     els.navUsersBtn.classList.toggle('active', viewName === 'users');
+    if (els.navAuditBtn) els.navAuditBtn.classList.toggle('active', viewName === 'audit');
     els.sideUserInfo.classList.toggle('active', viewName === 'profile');
 
     if (els.mobNavDashboard) els.mobNavDashboard.classList.toggle('active', viewName === 'dashboard');
@@ -981,12 +994,14 @@
     if (els.viewCompare) els.viewCompare.classList.toggle('hidden', viewName !== 'compare');
     els.viewSettings.classList.toggle('hidden', viewName !== 'settings');
     els.viewUsers.classList.toggle('hidden', viewName !== 'users');
+    if (els.viewAudit) els.viewAudit.classList.toggle('hidden', viewName !== 'audit');
     els.viewProfile.classList.toggle('hidden', viewName !== 'profile');
     els.viewMessages.classList.toggle('hidden', viewName !== 'messages');
 
     if (viewName === 'dashboard') state.currentRouteMode = 'dashboard';
     else if (viewName === 'contracts') state.currentRouteMode = 'contracts';
     else if (viewName === 'users') state.currentRouteMode = 'users';
+    else if (viewName === 'audit') state.currentRouteMode = 'audit';
     else if (viewName === 'profile') state.currentRouteMode = 'profile';
     else if (viewName === 'messages') state.currentRouteMode = 'messages';
     else if (viewName === 'list') state.currentRouteMode = `list:${state.activeContractId}`;
@@ -1034,6 +1049,14 @@
       els.headerContractNo.textContent = 'User Approvals';
       els.headerProjectTitle.textContent = 'User Account Approvals';
       els.headerRoadTitle.textContent = 'Review registered user accounts and approve or reject portal access.';
+      return;
+    }
+
+    if (viewName === 'audit') {
+      els.headerSheetBadge.textContent = 'ADMINISTRATION';
+      els.headerContractNo.textContent = 'Audit Trail';
+      els.headerProjectTitle.textContent = 'Edit & Delete Audit Trail';
+      els.headerRoadTitle.textContent = 'Field-level change history (Old Value → New Value) across Contracts and Contractors.';
       return;
     }
 
@@ -4015,6 +4038,123 @@
     await loadAdminUsers();
   }
 
+  function renderAuditTrail() {
+    if (!els.auditList || !els.auditEmpty) return;
+    document.querySelectorAll('[data-audit-action]').forEach((btn) => {
+      const active = btn.dataset.auditAction === (state.auditActionFilter || 'all');
+      btn.classList.toggle('btn-primary', active);
+      btn.classList.toggle('btn-secondary', !active);
+    });
+    document.querySelectorAll('[data-audit-type]').forEach((btn) => {
+      const active = btn.dataset.auditType === (state.auditTypeFilter || 'all');
+      btn.classList.toggle('btn-primary', active);
+      btn.classList.toggle('btn-secondary', !active);
+    });
+
+    const q = (els.auditSearchInput ? els.auditSearchInput.value : '').trim().toLowerCase();
+    const filtered = (state.auditLogs || []).filter((log) => {
+      if (state.auditActionFilter !== 'all' && log.action !== state.auditActionFilter) return false;
+      if (state.auditTypeFilter !== 'all' && log.entityType !== state.auditTypeFilter) return false;
+      if (q) {
+        const base = `${log.actorName} ${log.actorEmail} ${log.contractNumber} ${log.entityLabel} ${log.summary}`.toLowerCase();
+        const inChanges = (log.changes || []).some((ch) =>
+          `${ch.label} ${ch.oldValue} ${ch.newValue}`.toLowerCase().includes(q)
+        );
+        if (!base.includes(q) && !inChanges) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      els.auditList.classList.add('hidden');
+      els.auditEmpty.classList.remove('hidden');
+      els.auditList.innerHTML = '';
+      return;
+    }
+
+    els.auditList.classList.remove('hidden');
+    els.auditEmpty.classList.add('hidden');
+
+    els.auditList.innerHTML = filtered
+      .map((log) => {
+        const actLabel = log.action === 'delete' ? 'Deleted' : log.action === 'create' ? 'Created' : 'Edited';
+        const actPill = log.action === 'delete' ? 'pill-fail' : log.action === 'create' ? 'pill-pass' : 'pill-warn';
+        const typeLabel = log.entityType === 'contract' ? 'Contract' : 'Contractor';
+        const whenStr = formatCallDateTime(log.createdAt);
+        const roleTag = log.actorRole === 'admin' ? 'Admin' : 'Staff';
+        const rowsHtml = (log.changes || [])
+          .map(
+            (ch) => `
+              <tr>
+                <td>${ch.row ? `<span class="compare-row-tag">Row ${ch.row}</span>` : ''}${escapeHtml(ch.label)}</td>
+                <td><span class="audit-val-old">${escapeHtml(ch.oldValue || '—')}</span></td>
+                <td>→</td>
+                <td><span class="audit-val-new">${escapeHtml(ch.newValue || '—')}</span></td>
+              </tr>
+            `
+          )
+          .join('');
+
+        return `
+          <div class="audit-card act-${escapeHtml(log.action)}">
+            <div class="audit-card-head">
+              <div>
+                <div class="audit-card-title-row">
+                  <span class="pill ${actPill}">${escapeHtml(actLabel)}</span>
+                  <span class="pill pill-neutral">${escapeHtml(typeLabel)}</span>
+                  <span class="audit-card-summary">${escapeHtml(log.summary || log.entityLabel)}</span>
+                </div>
+              </div>
+              <div class="audit-card-meta">
+                <span>👤 <strong>${escapeHtml(log.actorName || log.actorEmail || 'System')}</strong> (${roleTag})</span>
+                <span>🕒 ${escapeHtml(whenStr)}</span>
+              </div>
+            </div>
+            ${
+              rowsHtml
+                ? `
+                  <div class="audit-changes-wrap">
+                    <table class="audit-diff-table">
+                      <thead>
+                        <tr>
+                          <th style="width:36%;">Field Changed</th>
+                          <th style="width:28%;">Old Value</th>
+                          <th style="width:28px;"></th>
+                          <th style="width:32%;">New Value</th>
+                        </tr>
+                      </thead>
+                      <tbody>${rowsHtml}</tbody>
+                    </table>
+                  </div>
+                `
+                : ''
+            }
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  async function loadAuditTrail(silent = false) {
+    if (!state.user || state.user.role !== 'admin') return;
+    try {
+      const res = await api('/api/admin/audit-logs?limit=300');
+      state.auditLogs = res.logs || [];
+      renderAuditTrail();
+    } catch (err) {
+      if (!silent) showToast(err.message || 'Could not load audit trail.', true);
+    }
+  }
+
+  async function openAuditView(options = {}) {
+    if (!state.user || state.user.role !== 'admin') {
+      switchView('dashboard', { replace: true });
+      return;
+    }
+    switchView('audit', options);
+    await loadAuditTrail(false);
+  }
+
   async function applyRouteFromHash() {
     const raw = (window.location.hash || '').replace(/^#/, '');
     if (!raw || raw === 'dashboard') {
@@ -4044,6 +4184,15 @@
         await openUsersView({ skipHistory: true });
       } else {
         switchView('contracts', { replace: true });
+      }
+      return;
+    }
+
+    if (raw === 'audit') {
+      if (state.user && state.user.role === 'admin') {
+        await openAuditView({ skipHistory: true });
+      } else {
+        await openDashboard({ replace: true });
       }
       return;
     }
@@ -6015,6 +6164,43 @@
   els.navUsersBtn.addEventListener('click', async () => {
     if (!confirmDiscardIfDirty()) return;
     await openUsersView();
+  });
+  if (els.navAuditBtn) {
+    els.navAuditBtn.addEventListener('click', async () => {
+      if (!confirmDiscardIfDirty()) return;
+      await openAuditView();
+    });
+  }
+  if (els.auditBackBtn) {
+    els.auditBackBtn.addEventListener('click', async () => {
+      await openDashboard();
+    });
+  }
+  if (els.auditRefreshBtn) {
+    els.auditRefreshBtn.addEventListener('click', async () => {
+      els.auditRefreshBtn.disabled = true;
+      try {
+        await loadAuditTrail(false);
+        showToast('Audit history refreshed.');
+      } finally {
+        els.auditRefreshBtn.disabled = false;
+      }
+    });
+  }
+  if (els.auditSearchInput) {
+    els.auditSearchInput.addEventListener('input', renderAuditTrail);
+  }
+  document.querySelectorAll('[data-audit-action]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.auditActionFilter = btn.dataset.auditAction || 'all';
+      renderAuditTrail();
+    });
+  });
+  document.querySelectorAll('[data-audit-type]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.auditTypeFilter = btn.dataset.auditType || 'all';
+      renderAuditTrail();
+    });
   });
   els.usersBackBtn.addEventListener('click', () => switchView('contracts'));
   els.usersRefreshBtn.addEventListener('click', async () => {

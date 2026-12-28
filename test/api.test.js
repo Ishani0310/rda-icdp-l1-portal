@@ -1960,3 +1960,142 @@ test('L1Schema.buildComparisonMatrix compares multiple bidders side-by-side', ()
   assert.equal(bridgeKeys.includes('keyActivityConcrete'), false);
   assert.equal(bridgeKeys.includes('keyActivityABC'), false);
 });
+
+test('Admin-only Audit Trail records Contract & Contractor creates, field-level edits, and deletes', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l1-portal-audit-'));
+  const port = 3525;
+  const proc = await startTestServer(port, tmpDir);
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const setupRes = await fetch(`${base}/api/auth/setup-admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Audit Admin',
+        email: 'admin@rda.gov.lk',
+        designation: 'Project Engineer',
+        password: 'admin-pass-1'
+      })
+    }).then((r) => r.json());
+    const adminHeaders = { Authorization: `Bearer ${setupRes.token}`, 'Content-Type': 'application/json' };
+
+    await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Editor Staff',
+        email: 'staff@rda.gov.lk',
+        designation: 'Technical Officer',
+        password: 'staff-pass-1'
+      })
+    });
+    const usersData = await fetch(`${base}/api/admin/users`, { headers: adminHeaders }).then((r) => r.json());
+    const staffId = usersData.users.find((u) => u.email === 'staff@rda.gov.lk').id;
+    await fetch(`${base}/api/admin/users/${staffId}/approve`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ permissions: { canRead: true, canCreate: true, canEdit: true, canDelete: false } })
+    });
+
+    const staffLogin = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'staff@rda.gov.lk', password: 'staff-pass-1' })
+    }).then((r) => r.json());
+    const staffHeaders = { Authorization: `Bearer ${staffLogin.token}`, 'Content-Type': 'application/json' };
+
+    // 1. Staff creates a Contract and Contractor, then edits both
+    const cRes = await fetch(`${base}/api/contracts`, {
+      method: 'POST',
+      headers: staffHeaders,
+      body: JSON.stringify({
+        contractNumber: 'RDA-AUD-01',
+        project: 'Initial Bridge Project',
+        requirements: { bidSecurityAmount: 1000000 }
+      })
+    }).then((r) => r.json());
+    const contractId = cRes.contract.id;
+
+    await fetch(`${base}/api/contracts/${contractId}`, {
+      method: 'PUT',
+      headers: staffHeaders,
+      body: JSON.stringify({
+        contractNumber: 'RDA-AUD-01',
+        project: 'Updated Bridge Project',
+        requirements: { bidSecurityAmount: 2500000 }
+      })
+    });
+
+    const bRes = await fetch(`${base}/api/contracts/${contractId}/contractors`, {
+      method: 'POST',
+      headers: staffHeaders,
+      body: JSON.stringify({
+        cidaRegNo: 'CIDA-A1',
+        bidderName: 'Audit Builders',
+        arithmeticalBidPrice: 50000000,
+        bidSecurityValidity: '2027-03-01'
+      })
+    }).then((r) => r.json());
+    const bidderId = bRes.contractor.id;
+
+    await fetch(`${base}/api/contracts/${contractId}/contractors/${bidderId}`, {
+      method: 'PUT',
+      headers: staffHeaders,
+      body: JSON.stringify({
+        cidaRegNo: 'CIDA-A1',
+        bidderName: 'Audit Builders',
+        arithmeticalBidPrice: 55000000,
+        bidSecurityValidity: '2027-04-15',
+        comments: { arithmeticalBidPrice: 'Revised after arithmetic check' }
+      })
+    });
+
+    // 2. Staff cannot view Audit Trail (Admin only)
+    const staffAuditRes = await fetch(`${base}/api/admin/audit-logs`, { headers: staffHeaders });
+    assert.equal(staffAuditRes.status, 403);
+
+    // 3. Admin deletes Contractor
+    const delRes = await fetch(`${base}/api/contracts/${contractId}/contractors/${bidderId}`, {
+      method: 'DELETE',
+      headers: adminHeaders
+    });
+    assert.equal(delRes.status, 200);
+
+    // 4. Admin retrieves full Audit Trail and checks field diffs
+    const adminAudit = await fetch(`${base}/api/admin/audit-logs`, { headers: adminHeaders }).then((r) => r.json());
+    assert.equal(adminAudit.ok, true);
+    assert.ok(adminAudit.logs.length >= 5);
+
+    const contractorUpdate = adminAudit.logs.find(
+      (l) => l.entityType === 'contractor' && l.action === 'update'
+    );
+    assert.ok(contractorUpdate);
+    assert.equal(contractorUpdate.actorName, 'Editor Staff');
+    const priceDiff = contractorUpdate.changes.find((ch) => ch.fieldKey === 'arithmeticalBidPrice');
+    assert.equal(priceDiff.oldValue, '50,000,000.00');
+    assert.equal(priceDiff.newValue, '55,000,000.00');
+    const dateDiff = contractorUpdate.changes.find((ch) => ch.fieldKey === 'bidSecurityValidity');
+    assert.equal(dateDiff.oldValue, '01-03-2027');
+    assert.equal(dateDiff.newValue, '15-04-2027');
+    const noteDiff = contractorUpdate.changes.find((ch) => ch.fieldKey === 'comments.arithmeticalBidPrice');
+    assert.equal(noteDiff.oldValue, '—');
+    assert.equal(noteDiff.newValue, 'Revised after arithmetic check');
+
+    const contractUpdate = adminAudit.logs.find(
+      (l) => l.entityType === 'contract' && l.action === 'update'
+    );
+    assert.ok(contractUpdate);
+    assert.ok(contractUpdate.changes.some((ch) => ch.oldValue === 'Initial Bridge Project' && ch.newValue === 'Updated Bridge Project'));
+
+    const contractorDelete = adminAudit.logs.find(
+      (l) => l.entityType === 'contractor' && l.action === 'delete'
+    );
+    assert.ok(contractorDelete);
+    assert.equal(contractorDelete.actorName, 'Audit Admin');
+    assert.ok(contractorDelete.changes.some((ch) => ch.fieldKey === 'bidderName' && ch.oldValue === 'Audit Builders' && ch.newValue === 'Deleted'));
+  } finally {
+    proc.kill();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
