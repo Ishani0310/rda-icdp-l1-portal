@@ -2014,27 +2014,44 @@
 
     const headerColsHtml = matrix.comparedBidders
       .map((b) => {
+        const qual = b.qualification || 'Pending';
         const qualCls =
-          b.qualification === 'Responsive' ? 'pill-pass' : b.qualification === 'Non-Responsive' ? 'pill-fail' : 'pill-warn';
+          qual === 'Responsive' ? 'pill-pass' : qual === 'Non-Responsive' ? 'pill-fail' : 'pill-warn';
+        const topToneCls =
+          qual === 'Responsive' ? 'tone-pass' : qual === 'Non-Responsive' ? 'tone-fail' : 'tone-warn';
+        const pctNum = b.percentageChange;
         const pctStr =
-          b.percentageChange !== null && b.percentageChange !== undefined
-            ? `${b.percentageChange > 0 ? '+' : ''}${formatNumber(b.percentageChange)}%`
+          pctNum !== null && pctNum !== undefined
+            ? `${pctNum > 0 ? '+' : ''}${formatNumber(pctNum)}%`
             : '—';
+        const pctCls = pctNum !== null && pctNum !== undefined ? (pctNum <= 0 ? 'text-good' : 'text-bad') : '';
         const sub1Str = b.subTotal1 !== null && b.subTotal1 !== undefined ? `Rs. ${formatNumber(b.subTotal1)}` : '—';
         const alertCount = (b.validityAlerts || []).length;
         return `
-          <th class="compare-bidder-col">
-            <button type="button" class="compare-bidder-link" data-compare-summary-id="${escapeHtml(b.id)}" title="Open full L1 Summary">${escapeHtml(b.bidderName)}</button>
-            <div class="compare-bidder-sub">${escapeHtml(b.cidaRegNo || 'No CIDA')}${b.grade ? ` · ${escapeHtml(b.grade)}` : ''}</div>
+          <th class="compare-bidder-col ${topToneCls}">
+            <div class="compare-bidder-title-block">
+              <button type="button" class="compare-bidder-link" data-compare-summary-id="${escapeHtml(b.id)}" title="Open full L1 Summary">${escapeHtml(b.bidderName)}</button>
+              <div class="compare-bidder-sub">${escapeHtml(b.cidaRegNo || 'No CIDA')}${b.grade ? ` · ${escapeHtml(b.grade)}` : ''}</div>
+            </div>
             <div class="compare-bidder-badges">
-              <span class="pill ${qualCls}">${escapeHtml(b.qualification || 'Pending')}</span>
+              <span class="pill ${qualCls}">${escapeHtml(qual)}</span>
               ${b.rank ? `<span class="pill pill-pass">Rank #${b.rank}</span>` : ''}
             </div>
-            <div class="compare-bidder-metrics">
-              <div>Sub Total 1: <strong>${escapeHtml(sub1Str)}</strong></div>
-              <div>vs Estimate: <strong>${escapeHtml(pctStr)}</strong></div>
-              <div>✅ ${b.passCount} Pass · ❌ ${b.failCount} Fail · ⚠ ${b.warnCount} Check</div>
-              ${alertCount > 0 ? `<div style="color:#b91c1c;">⏳ ${alertCount} Expiry/Validity Alert${alertCount === 1 ? '' : 's'}</div>` : ''}
+            <div class="compare-bidder-scorebox">
+              <div class="compare-score-row">
+                <span class="muted">Sub Total 1</span>
+                <strong>${escapeHtml(sub1Str)}</strong>
+              </div>
+              <div class="compare-score-row">
+                <span class="muted">vs Estimate</span>
+                <strong class="${pctCls}">${escapeHtml(pctStr)}</strong>
+              </div>
+              <div class="compare-score-counts">
+                <span class="cmp-mini-pill pass">${b.passCount} Pass</span>
+                <span class="cmp-mini-pill fail">${b.failCount} Fail</span>
+                <span class="cmp-mini-pill warn">${b.warnCount} Check</span>
+              </div>
+              ${alertCount > 0 ? `<div class="compare-score-alert">⏳ ${alertCount} Validity/Expiry Alert${alertCount === 1 ? '' : 's'}</div>` : ''}
             </div>
           </th>
         `;
@@ -2047,7 +2064,7 @@
         ? `<tr><td colspan="${colSpanTotal}" style="text-align:center;padding:24px;" class="muted">No rows match the current comparison filter.</td></tr>`
         : matrix.sections
             .map((sec) => {
-              const secHeaderRow = `<tr class="compare-section-row"><td colspan="${colSpanTotal}">${escapeHtml(sec.title)}</td></tr>`;
+              const secHeaderRow = `<tr class="compare-section-row"><td class="compare-sticky-col">${escapeHtml(sec.title)}</td>${matrix.comparedBidders.map(() => '<td></td>').join('')}</tr>`;
               const rowsHtml = sec.rows
                 .map((rowObj) => {
                   const f = rowObj.field;
@@ -2078,7 +2095,7 @@
                       } else if (cell.status === 'warn') {
                         statusBadge = '<span class="pill pill-warn">Check</span>';
                       }
-                      const lowestBadge = isLowestCell ? '<span class="pill pill-pass">Lowest</span>' : '';
+                      const lowestBadge = isLowestCell ? '<span class="pill pill-pass">Lowest Bid</span>' : '';
                       const flagBadge =
                         cell.flag === 'issue'
                           ? '<span class="pill pill-fail">Issue</span>'
@@ -2088,10 +2105,11 @@
                       const noteHtml = cell.comment
                         ? `<div class="cmp-cell-note">Note: ${escapeHtml(cell.comment)}</div>`
                         : '';
+                      const isKeyNum = f.type === 'number' || f.type === 'computed' || f.key === 'qualification';
 
                       return `
                         <td class="${cellCls}">
-                          <div class="cmp-cell-val">${escapeHtml(valStr)}</div>
+                          <div class="cmp-cell-val ${isKeyNum ? 'is-strong' : ''}">${escapeHtml(valStr)}</div>
                           ${statusBadge || lowestBadge || flagBadge ? `<div class="cmp-cell-meta">${statusBadge}${lowestBadge}${flagBadge}</div>` : ''}
                           ${noteHtml}
                         </td>
@@ -2102,7 +2120,7 @@
                   return `
                     <tr>
                       <td class="compare-sticky-col">
-                        <div><span class="compare-row-tag">Row ${f.row}</span><strong>${escapeHtml(f.label)}</strong></div>
+                        <div><span class="compare-row-tag">Row ${f.row}</span><span class="compare-row-label">${escapeHtml(f.label)}</span></div>
                         ${rowObj.reqDisplay ? `<div class="compare-req-sub">Req: ${escapeHtml(rowObj.reqDisplay)}</div>` : ''}
                       </td>
                       ${cellsHtml}
@@ -2149,14 +2167,26 @@
           </div>
         </div>
         <div class="compare-chip-row">${chipsHtml}</div>
-        <div class="compare-filter-tabs">${filterBtns}</div>
+        <div class="compare-controls-bottom">
+          <div class="compare-filter-tabs">${filterBtns}</div>
+          <span class="compare-row-counter">Showing <strong>${matrix.shownRowCount}</strong> of ${matrix.totalRowCount} rows</span>
+        </div>
       </div>
 
       <div class="compare-table-wrap">
         <table class="compare-table">
           <thead>
             <tr>
-              <th class="compare-sticky-col">L1 Criterion &amp; Requirement</th>
+              <th class="compare-sticky-col compare-corner-th">
+                <div class="compare-corner-title">L1 Criterion &amp; Requirement</div>
+                <div class="compare-corner-sub">Click any bidder name to view their full L1 Summary report.</div>
+                <div class="compare-legend">
+                  <span class="cmp-leg-item"><span class="cmp-dot pass"></span> Pass</span>
+                  <span class="cmp-leg-item"><span class="cmp-dot fail"></span> Fail</span>
+                  <span class="cmp-leg-item"><span class="cmp-dot warn"></span> Check</span>
+                  <span class="cmp-leg-item"><span class="cmp-dot low"></span> Lowest Bid</span>
+                </div>
+              </th>
               ${headerColsHtml}
             </tr>
           </thead>
