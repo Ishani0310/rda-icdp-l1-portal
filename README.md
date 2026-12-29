@@ -1,54 +1,49 @@
-# L1 Responsiveness Check — Contractor Evaluation Portal
+# RDA ICDP — L1 Responsiveness Check & Contractor Evaluation Portal
 
-A clean, form-based web application for **Responsiveness Check (L1)** contractor data entry, evaluation, and reporting across phones, tablets, laptops, and desktop PCs.
+Web application built to streamline **Responsiveness Check (L1)** tender evaluations for civil infrastructure contracts. Replaces manual multi-sheet Excel checks with contract-isolated evaluation forms, automated financial and arithmetic verification, side-by-side bidder comparison, expiry alerts, and offline document OCR cross-checking.
 
-- Supports **multiple Contract Numbers** (each with its own project info, L1 requirement benchmarks, and Engineer's Estimate).
-- Stores each contract's evaluated contractors separately.
-- Uses **MongoDB** when `MONGODB_URI` or `MONGO_URL` is configured, and falls back to local JSON storage (`data/`) for local testing.
+## Key Capabilities
 
----
+- **Multi-Contract L1 Evaluation:** Separate L1 requirement benchmarks, Engineer's Estimate, and bidder records per Contract Number across 7 evaluation sections (L1 Rows 4–85: Bidder Information, Bid Security & Bid Form, Experience & Key Activities, Financial Capabilities, Documents & ITB 34.2 Compliance, Bid Price & Financial Evaluation, and Evaluator Notes).
+- **Automated Calculations & Ranking:** Real-time calculation of computational error checks, discounted bid prices, Sub-total 1, `%` variance against the Engineer's Estimate, pass/fail status flags, and responsive bidder ranking.
+- **Side-by-Side Bidder Comparison:** Matrix view comparing multiple bidders under the same contract across key financial figures, pass/fail counts, and ranks, with print/PDF export.
+- **Document Attachments & Offline OCR Comparison:** Attach Bid Security, CIDA Certificate, BOQ, and Audited Financial Report PDFs/images per contractor and compare extracted text/OCR fields against entered L1 form values using `pdf-parse` and `tesseract.js`.
+- **Validity & Expiry Alerts:** Dashboard alerts for missing, under-requirement, expired, or soon-to-expire Bid Security and Bid Validity dates.
+- **Team Workflow & Audit Trail:** Role-based accounts with Admin approval, recovery-key password resets, full change history logging (`old -> new`), internal team messaging (text, voice notes, file attachments, WebRTC audio calls), and Web Push notifications.
+- **Responsive PWA Support:** Works across desktop and mobile browsers with installable web app manifest support.
 
-## Run & Test Locally
+## Tech Stack
+
+- **Backend:** Node.js (`>=20`), Express
+- **Database:** MongoDB (`mongoose`) with automatic local JSON fallback (`data/`) for offline/local development
+- **Frontend:** Vanilla HTML, CSS, JavaScript (PWA)
+- **Document / OCR & Notifications:** `pdf-parse`, `tesseract.js`, `web-push`
+
+## Local Setup
 
 1. Install dependencies:
-   ```powershell
+
+   ```bash
    npm install
    ```
-2. Run syntax checks and automated tests:
-   ```powershell
+
+2. Optionally configure environment variables in `.env` (see `.env.example` for `MONGODB_URI`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, etc.). Without a MongoDB URI, data is persisted locally under `data/`.
+
+3. Run syntax checks and tests:
+
+   ```bash
    npm run check
    npm test
    ```
-3. Start the web app:
-   ```powershell
+
+4. Start the server:
+
+   ```bash
    npm start
    ```
-4. Open: **http://localhost:3000**
 
----
+   Open `http://localhost:3000`.
 
-## Push to GitHub (Project Name: `rda-icdp-l1-portal`)
+## Deployment
 
-1. Sign in at [github.com](https://github.com) and click **New repository**.
-2. Repository name: **`rda-icdp-l1-portal`** (Private recommended).
-3. Leave **"Add a README file"** and **".gitignore"** unchecked.
-4. Click **Create repository**, then run in this folder (`<YOUR_USERNAME>` = your GitHub username):
-   ```powershell
-   git remote add origin https://github.com/<YOUR_USERNAME>/rda-icdp-l1-portal.git
-   git push -u origin main
-   ```
-
----
-
-## Issues, CI, and CD
-
-- **GitHub Issues:** Open your repo's **Issues** tab → **New issue** (Issue templates are included in `.github/ISSUE_TEMPLATE/`).
-- **CI (Continuous Integration):** `.github/workflows/ci.yml` automatically runs `npm ci`, `npm run check`, and `npm test` on every push and Pull Request to `main`.
-- **CD (Continuous Deployment on Railway + MongoDB):**
-  1. In [railway.app](https://railway.app), click **New Project → Deploy from GitHub repo** and select **`rda-icdp-l1-portal`**.
-  2. Click **+ Create → Database → Add MongoDB** inside the same Railway project.
-  3. In your Web App service → **Variables** tab, add:
-     - `MONGODB_URI` = `${{MongoDB.MONGO_URL}}`
-     - `APP_PASSWORD` = *(your staff password, recommended for live deployment)*
-  4. In your Web App service → **Settings → Deploy**, enable **Wait for CI** so Railway automatically deploys every update after GitHub Actions CI passes.
-  5. Under **Settings → Networking**, click **Generate Domain** to get your live team link.
+Configured for **Railway** (`railway.json`) with a linked MongoDB database service (`MONGO_URL` / `MONGODB_URI`) and GitHub Actions CI (`.github/workflows/ci.yml`) running `npm run check` and `npm test` on pushes and pull requests to `main`.
