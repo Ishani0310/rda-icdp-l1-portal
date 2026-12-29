@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0d2b54" />
+  <meta name="theme-color" content="#181b20" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -13,7 +13,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=51" />
+  <link rel="stylesheet" href="/styles.css?v=53" />
 </head>
 
 <body>
@@ -179,11 +179,14 @@
           <div id="auth-approval-watch" class="auth-approval-watch hidden">
             <div class="auth-approval-watch-text">
               <strong id="auth-approval-watch-title">⏳ Waiting for Admin Approval</strong>
-              <span id="auth-approval-watch-sub" class="muted">We'll notify this device as soon as Admin accepts your account.</span>
+              <span id="auth-approval-watch-sub" class="muted">We'll notify this device as soon as Admin accepts your
+                account.</span>
             </div>
             <div class="auth-approval-watch-actions">
-              <button id="auth-enable-approval-push-btn" type="button" class="btn btn-sm btn-primary hidden">📲 Notify My Device</button>
-              <button id="auth-dismiss-approval-watch-btn" type="button" class="btn btn-sm btn-secondary">Dismiss</button>
+              <button id="auth-enable-approval-push-btn" type="button" class="btn btn-sm btn-primary hidden">📲 Notify
+                My Device</button>
+              <button id="auth-dismiss-approval-watch-btn" type="button"
+                class="btn btn-sm btn-secondary">Dismiss</button>
             </div>
           </div>
 
@@ -227,7 +230,8 @@
               <input id="forgot-ask-note" type="text" maxlength="200" placeholder="e.g. Locked out on office PC" />
             </div>
             <p class="auth-recovery-hint">
-              🔒 For security, sending a request does not change your password. An Admin will verify your identity and share a 15-minute one-time code.
+              🔒 For security, sending a request does not change your password. An Admin will verify your identity and
+              share a 15-minute one-time code.
             </p>
             <button type="submit" class="btn btn-primary btn-full auth-submit-btn">Send Request to Admin</button>
           </form>
@@ -240,19 +244,23 @@
             </div>
             <div class="auth-field">
               <label for="forgot-code-input">One-Time Reset Code (from Admin)</label>
-              <input id="forgot-code-input" type="text" required placeholder="e.g. ABCD-EFGH-JKLM" autocomplete="one-time-code" class="mono-input" />
+              <input id="forgot-code-input" type="text" required placeholder="e.g. ABCD-EFGH-JKLM"
+                autocomplete="one-time-code" class="mono-input" />
             </div>
             <div class="auth-row-2">
               <div class="auth-field">
                 <label for="forgot-code-password">New Password (min 6)</label>
-                <input id="forgot-code-password" type="password" required minlength="6" placeholder="New password" autocomplete="new-password" />
+                <input id="forgot-code-password" type="password" required minlength="6" placeholder="New password"
+                  autocomplete="new-password" />
               </div>
               <div class="auth-field">
                 <label for="forgot-code-confirm">Confirm Password</label>
-                <input id="forgot-code-confirm" type="password" required minlength="6" placeholder="Re-enter password" autocomplete="new-password" />
+                <input id="forgot-code-confirm" type="password" required minlength="6" placeholder="Re-enter password"
+                  autocomplete="new-password" />
               </div>
             </div>
-            <button type="submit" class="btn btn-primary btn-full auth-submit-btn">Verify Code &amp; Reset Password</button>
+            <button type="submit" class="btn btn-primary btn-full auth-submit-btn">Verify Code &amp; Reset
+              Password</button>
           </form>
 
           <!-- Mode 3: Admin or Staff Uses Saved Personal / Server Recovery Key -->
@@ -263,22 +271,27 @@
             </div>
             <div class="auth-field">
               <label for="forgot-key-input">Personal Recovery Key (or Admin Server Key)</label>
-              <input id="forgot-key-input" type="text" required placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" class="mono-input" />
+              <input id="forgot-key-input" type="text" required placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"
+                autocomplete="off" class="mono-input" />
             </div>
             <div class="auth-row-2">
               <div class="auth-field">
                 <label for="forgot-key-password">New Password (min 6)</label>
-                <input id="forgot-key-password" type="password" required minlength="6" placeholder="New password" autocomplete="new-password" />
+                <input id="forgot-key-password" type="password" required minlength="6" placeholder="New password"
+                  autocomplete="new-password" />
               </div>
               <div class="auth-field">
                 <label for="forgot-key-confirm">Confirm Password</label>
-                <input id="forgot-key-confirm" type="password" required minlength="6" placeholder="Re-enter password" autocomplete="new-password" />
+                <input id="forgot-key-confirm" type="password" required minlength="6" placeholder="Re-enter password"
+                  autocomplete="new-password" />
               </div>
             </div>
             <p class="auth-recovery-hint">
-              🛡️ Recovery Keys are single-use. After resetting your password, a brand new Recovery Key will be generated for you to save.
+              🛡️ Recovery Keys are single-use. After resetting your password, a brand new Recovery Key will be
+              generated for you to save.
             </p>
-            <button type="submit" class="btn btn-primary btn-full auth-submit-btn">Verify Key &amp; Reset Password</button>
+            <button type="submit" class="btn btn-primary btn-full auth-submit-btn">Verify Key &amp; Reset
+              Password</button>
           </form>
 
           <div id="forgot-rotated-key-box" class="rotated-key-box hidden">
@@ -287,7 +300,8 @@
             <div id="forgot-rotated-key-value" class="secret-code-display"></div>
             <div class="rotated-key-actions">
               <button id="forgot-copy-key-btn" type="button" class="btn btn-sm btn-secondary">📋 Copy Key</button>
-              <button id="forgot-download-key-btn" type="button" class="btn btn-sm btn-secondary">⬇ Download .txt</button>
+              <button id="forgot-download-key-btn" type="button" class="btn btn-sm btn-secondary">⬇ Download
+                .txt</button>
               <button id="forgot-go-login-btn" type="button" class="btn btn-sm btn-primary">Go to Sign In</button>
             </div>
           </div>
@@ -445,11 +459,13 @@
                 💬 <span id="dash-msg-label">Messages</span>
                 <span id="dash-msg-badge" class="notif-inline-badge hidden">0</span>
               </button>
-              <button id="dash-notif-btn" type="button" class="btn btn-ghost notif-banner-btn" aria-label="Open notifications">
+              <button id="dash-notif-btn" type="button" class="btn btn-ghost notif-banner-btn"
+                aria-label="Open notifications">
                 🔔 Notifications
                 <span id="dash-notif-badge" class="notif-inline-badge hidden">0</span>
               </button>
-              <button id="dash-device-notif-btn" type="button" class="btn btn-amber hidden" title="Receive Windows/device pop-up alerts for calls and messages">
+              <button id="dash-device-notif-btn" type="button" class="btn btn-amber hidden"
+                title="Receive Windows/device pop-up alerts for calls and messages">
                 📲 Enable Device Alerts
               </button>
               <button id="dash-pending-users-alert" type="button" class="btn btn-amber hidden">
@@ -546,7 +562,8 @@
             <div class="dash-panel-head">
               <div>
                 <h3>⏳ Bid Validity &amp; Security Expiry Alerts</h3>
-                <p class="muted">Bidders whose Bid Security, Bid Validity, or CIDA date is below requirement, expired, or expiring within 14 days.</p>
+                <p class="muted">Bidders whose Bid Security, Bid Validity, or CIDA date is below requirement, expired,
+                  or expiring within 14 days.</p>
               </div>
               <span id="dash-validity-alerts-count" class="pill pill-warn">0 Alerts</span>
             </div>
@@ -731,7 +748,8 @@
             <div>
               <button id="compare-back-btn" class="btn btn-link">← Back to Contractors List</button>
               <h2>Side-by-Side Bidder Comparison</h2>
-              <p class="muted">Compare Sub Total 1, % vs Engineer's Estimate, Pass/Fail checks, and Rank across bidders.</p>
+              <p class="muted">Compare Sub Total 1, % vs Engineer's Estimate, Pass/Fail checks, and Rank across bidders.
+              </p>
             </div>
             <div class="form-top-actions">
               <button id="compare-print-btn" class="btn btn-primary">Print / Save PDF</button>
@@ -770,7 +788,8 @@
             <div>
               <button id="users-back-btn" class="btn btn-link">← Back to All Contracts</button>
               <h2>User Approvals &amp; Permissions</h2>
-              <p class="muted">Approve or reject accounts, and control Read, Add, Edit, or Delete permissions for any staff member at any time.</p>
+              <p class="muted">Approve or reject accounts, and control Read, Add, Edit, or Delete permissions for any
+                staff member at any time.</p>
             </div>
             <div class="form-top-actions">
               <button id="users-refresh-btn" type="button" class="btn btn-secondary">Refresh List</button>
@@ -820,7 +839,8 @@
             <div>
               <button id="audit-back-btn" type="button" class="btn btn-link">← Back to Dashboard</button>
               <h2>Edit &amp; Delete Audit Trail (Change History)</h2>
-              <p class="muted">Track who created, edited, or deleted any Contract or Contractor field (Old Value → New Value).</p>
+              <p class="muted">Track who created, edited, or deleted any Contract or Contractor field (Old Value → New
+                Value).</p>
             </div>
             <div class="form-top-actions">
               <button id="audit-refresh-btn" type="button" class="btn btn-secondary">↻ Refresh History</button>
@@ -838,11 +858,13 @@
                 </div>
                 <div class="user-filter-tabs" role="tablist">
                   <button type="button" class="btn btn-sm btn-primary" data-audit-type="all">All Items</button>
-                  <button type="button" class="btn btn-sm btn-secondary" data-audit-type="contractor">Contractors</button>
+                  <button type="button" class="btn btn-sm btn-secondary"
+                    data-audit-type="contractor">Contractors</button>
                   <button type="button" class="btn btn-sm btn-secondary" data-audit-type="contract">Contracts</button>
                 </div>
               </div>
-              <input id="audit-search-input" type="search" class="search-input" placeholder="Search user, contract, contractor, or field..." />
+              <input id="audit-search-input" type="search" class="search-input"
+                placeholder="Search user, contract, contractor, or field..." />
             </div>
 
             <div id="audit-list" class="audit-list"></div>
@@ -873,10 +895,12 @@
                   <span id="profile-status-badge" class="status-pill status-pass">Approved</span>
                 </div>
 
-                <input id="profile-photo-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
+                <input id="profile-photo-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif"
+                  class="hidden" />
                 <div class="profile-photo-actions">
                   <button id="profile-upload-btn" type="button" class="btn btn-sm btn-primary">Upload Photo</button>
-                  <button id="profile-remove-photo-btn" type="button" class="btn btn-sm btn-secondary hidden">Remove</button>
+                  <button id="profile-remove-photo-btn" type="button"
+                    class="btn btn-sm btn-secondary hidden">Remove</button>
                 </div>
                 <p class="profile-photo-hint">JPG, PNG, or WebP (auto-sized neatly)</p>
               </div>
@@ -890,10 +914,12 @@
                 <form id="recovery-generate-form" class="recovery-generate-form">
                   <div class="profile-field">
                     <label for="recovery-current-pw">Confirm Current Password</label>
-                    <input id="recovery-current-pw" type="password" required placeholder="Enter current password" autocomplete="current-password" />
+                    <input id="recovery-current-pw" type="password" required placeholder="Enter current password"
+                      autocomplete="current-password" />
                   </div>
                   <div id="recovery-generate-error" class="error-text hidden"></div>
-                  <button id="recovery-generate-btn" type="submit" class="btn btn-secondary btn-full">Generate Recovery Key</button>
+                  <button id="recovery-generate-btn" type="submit" class="btn btn-secondary btn-full">Generate Recovery
+                    Key</button>
                 </form>
               </div>
 
@@ -902,10 +928,13 @@
                   <strong>📲 Device Alerts (Calls &amp; Chat)</strong>
                   <span id="device-notif-status-pill" class="status-pill status-pending">Off</span>
                 </div>
-                <p class="muted">Get Windows / device pop-up notifications for incoming calls and messages even while working in another app (keep this browser open or minimized).</p>
+                <p class="muted">Get Windows / device pop-up notifications for incoming calls and messages even while
+                  working in another app (keep this browser open or minimized).</p>
                 <div class="device-notif-actions">
-                  <button id="profile-enable-notif-btn" type="button" class="btn btn-primary btn-full">Enable Device Alerts</button>
-                  <button id="profile-test-notif-btn" type="button" class="btn btn-secondary btn-full hidden">Send Test Notification</button>
+                  <button id="profile-enable-notif-btn" type="button" class="btn btn-primary btn-full">Enable Device
+                    Alerts</button>
+                  <button id="profile-test-notif-btn" type="button" class="btn btn-secondary btn-full hidden">Send Test
+                    Notification</button>
                 </div>
               </div>
             </div>
@@ -945,21 +974,25 @@
 
               <div id="profile-security-panel" class="panel profile-form-panel">
                 <h3>Change Password</h3>
-                <p class="muted">Update your password anytime. Other active sessions will be signed out automatically.</p>
+                <p class="muted">Update your password anytime. Other active sessions will be signed out automatically.
+                </p>
 
                 <form id="password-change-form" class="profile-form">
                   <div class="profile-field">
                     <label for="pw-current">Current Password</label>
-                    <input id="pw-current" type="password" required placeholder="Enter current password" autocomplete="current-password" />
+                    <input id="pw-current" type="password" required placeholder="Enter current password"
+                      autocomplete="current-password" />
                   </div>
                   <div class="auth-row-2">
                     <div class="profile-field">
                       <label for="pw-new">New Password (min 6)</label>
-                      <input id="pw-new" type="password" required minlength="6" placeholder="Create new password" autocomplete="new-password" />
+                      <input id="pw-new" type="password" required minlength="6" placeholder="Create new password"
+                        autocomplete="new-password" />
                     </div>
                     <div class="profile-field">
                       <label for="pw-confirm">Confirm New Password</label>
-                      <input id="pw-confirm" type="password" required minlength="6" placeholder="Re-enter new password" autocomplete="new-password" />
+                      <input id="pw-confirm" type="password" required minlength="6" placeholder="Re-enter new password"
+                        autocomplete="new-password" />
                     </div>
                   </div>
                   <div id="pw-change-error" class="error-text hidden"></div>
@@ -985,10 +1018,13 @@
             </div>
             <div class="chat-view-bar-right">
               <div class="chat-mode-tabs" role="tablist" aria-label="Messages view mode">
-                <button id="messages-tab-chats" type="button" class="chat-mode-tab active" role="tab" aria-selected="true">💬 Chats</button>
-                <button id="messages-tab-calls" type="button" class="chat-mode-tab" role="tab" aria-selected="false">📞 Call History <span id="call-history-count" class="call-tab-badge hidden">0</span></button>
+                <button id="messages-tab-chats" type="button" class="chat-mode-tab active" role="tab"
+                  aria-selected="true">💬 Chats</button>
+                <button id="messages-tab-calls" type="button" class="chat-mode-tab" role="tab" aria-selected="false">📞
+                  Call History <span id="call-history-count" class="call-tab-badge hidden">0</span></button>
               </div>
-              <button id="messages-device-notif-btn" type="button" class="btn btn-sm btn-secondary hidden" title="Turn on Windows/device alerts">📲 Enable Alerts</button>
+              <button id="messages-device-notif-btn" type="button" class="btn btn-sm btn-secondary hidden"
+                title="Turn on Windows/device alerts">📲 Enable Alerts</button>
               <button id="messages-refresh-btn" type="button" class="btn btn-sm btn-secondary">↻ Refresh</button>
             </div>
           </div>
@@ -1007,7 +1043,8 @@
             <div class="messages-chat-pane">
               <div class="chat-header">
                 <div class="chat-header-partner">
-                  <button id="chat-mobile-back-btn" type="button" class="btn btn-sm btn-secondary chat-mobile-back-btn" title="Back to conversations" aria-label="Back to conversations">←</button>
+                  <button id="chat-mobile-back-btn" type="button" class="btn btn-sm btn-secondary chat-mobile-back-btn"
+                    title="Back to conversations" aria-label="Back to conversations">←</button>
                   <div class="chat-partner-avatar-wrap">
                     <div id="chat-partner-avatar" class="chat-partner-avatar">AD</div>
                     <span id="chat-online-dot" class="chat-online-dot hidden" title="Online"></span>
@@ -1018,8 +1055,10 @@
                   </div>
                 </div>
                 <div class="chat-header-actions">
-                  <button id="chat-call-btn" type="button" class="btn btn-sm chat-call-btn hidden" title="Start voice call">📞 Call</button>
-                  <button id="chat-clear-btn" type="button" class="btn btn-sm chat-clear-btn hidden" title="Clear messages in this chat">🧹 Clear Chat</button>
+                  <button id="chat-call-btn" type="button" class="btn btn-sm chat-call-btn hidden"
+                    title="Start voice call">📞 Call</button>
+                  <button id="chat-clear-btn" type="button" class="btn btn-sm chat-clear-btn hidden"
+                    title="Clear messages in this chat">🧹 Clear Chat</button>
                   <div id="chat-perm-controls" class="chat-perm-controls hidden">
                     <label class="chat-perm-pill" title="Allow this staff member to message Admin">
                       <input id="chat-toggle-msg-admin" type="checkbox" />
@@ -1029,7 +1068,8 @@
                       <input id="chat-toggle-msg-staff" type="checkbox" />
                       <span>👥 Msg Staff</span>
                     </label>
-                    <button id="chat-open-all-perms-btn" type="button" class="btn btn-sm btn-secondary" title="Open full permissions">⚙ All</button>
+                    <button id="chat-open-all-perms-btn" type="button" class="btn btn-sm btn-secondary"
+                      title="Open full permissions">⚙ All</button>
                   </div>
                 </div>
               </div>
@@ -1070,10 +1110,14 @@
               <div id="chat-attach-preview" class="chat-attach-preview hidden"></div>
 
               <form id="chat-form" class="chat-composer">
-                <input id="chat-file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf" class="hidden" />
-                <button id="chat-attach-btn" type="button" class="btn chat-mic-btn" title="Attach photo or PDF" aria-label="Attach photo or PDF">📎</button>
-                <button id="chat-mic-btn" type="button" class="btn chat-mic-btn" title="Record voice message" aria-label="Record voice message">🎤</button>
-                <input id="chat-input" type="text" maxlength="2000" placeholder="Type a message..." autocomplete="off" />
+                <input id="chat-file-input" type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif,application/pdf" class="hidden" />
+                <button id="chat-attach-btn" type="button" class="btn chat-mic-btn" title="Attach photo or PDF"
+                  aria-label="Attach photo or PDF">📎</button>
+                <button id="chat-mic-btn" type="button" class="btn chat-mic-btn" title="Record voice message"
+                  aria-label="Record voice message">🎤</button>
+                <input id="chat-input" type="text" maxlength="2000" placeholder="Type a message..."
+                  autocomplete="off" />
                 <button id="chat-send-btn" type="submit" class="btn btn-primary chat-send-btn">Send ➤</button>
               </form>
             </div>
@@ -1089,16 +1133,19 @@
               </div>
               <div class="call-history-toolbar-right">
                 <div class="call-history-search-wrap">
-                  <input id="call-history-search" type="search" class="search-input" placeholder="Search caller or recipient..." />
+                  <input id="call-history-search" type="search" class="search-input"
+                    placeholder="Search caller or recipient..." />
                 </div>
-                <button id="call-history-clear-btn" type="button" class="btn btn-sm chat-clear-btn hidden" title="Clear all call history">🧹 Clear All Calls</button>
+                <button id="call-history-clear-btn" type="button" class="btn btn-sm chat-clear-btn hidden"
+                  title="Clear all call history">🧹 Clear All Calls</button>
               </div>
             </div>
             <div id="call-history-summary" class="call-history-summary muted"></div>
             <div id="call-history-list" class="call-history-table-wrap"></div>
             <div id="call-history-empty" class="empty-state hidden" style="padding: 36px 16px;">
               <p><strong>No Call History Yet</strong></p>
-              <p class="muted">Voice calls you make or receive will appear here with start time, end time, and talk duration.</p>
+              <p class="muted">Voice calls you make or receive will appear here with start time, end time, and talk
+                duration.</p>
             </div>
           </div>
         </section>
@@ -1114,8 +1161,10 @@
           <p class="muted">Login/logout activity, new contracts, and new contractors.</p>
         </div>
         <div class="notif-head-actions">
-          <button id="notif-refresh-btn" type="button" class="btn btn-sm btn-secondary" title="Refresh notifications" aria-label="Refresh notifications">↻</button>
-          <button id="notif-close-btn" type="button" class="btn btn-sm btn-secondary" aria-label="Close notifications">✕</button>
+          <button id="notif-refresh-btn" type="button" class="btn btn-sm btn-secondary" title="Refresh notifications"
+            aria-label="Refresh notifications">↻</button>
+          <button id="notif-close-btn" type="button" class="btn btn-sm btn-secondary"
+            aria-label="Close notifications">✕</button>
         </div>
       </div>
       <div class="notif-drawer-toolbar">
@@ -1127,7 +1176,8 @@
         </div>
         <div class="notif-toolbar-actions">
           <button id="notif-mark-all-btn" type="button" class="btn btn-sm btn-link">Mark all read</button>
-          <button id="notif-clear-all-btn" type="button" class="btn btn-sm chat-clear-btn hidden" title="Delete all notifications">🗑 Clear All</button>
+          <button id="notif-clear-all-btn" type="button" class="btn btn-sm chat-clear-btn hidden"
+            title="Delete all notifications">🗑 Clear All</button>
         </div>
       </div>
       <div id="notif-list" class="notif-list"></div>
@@ -1137,7 +1187,8 @@
     </aside>
 
     <!-- Staff Permissions Modal -->
-    <div id="perm-modal" class="confirm-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="perm-modal-title">
+    <div id="perm-modal" class="confirm-modal-backdrop hidden no-print" role="dialog" aria-modal="true"
+      aria-labelledby="perm-modal-title">
       <div class="confirm-modal-card perm-modal-card">
         <div class="perm-modal-head">
           <div>
@@ -1152,7 +1203,8 @@
         <div class="perm-presets">
           <button type="button" class="btn btn-sm btn-secondary" data-perm-preset="read-only">Read Only</button>
           <button type="button" class="btn btn-sm btn-secondary" data-perm-preset="edit">Read + Add &amp; Edit</button>
-          <button type="button" class="btn btn-sm btn-secondary" data-perm-preset="edit-delete">Edit &amp; Delete</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-perm-preset="edit-delete">Edit &amp;
+            Delete</button>
           <button type="button" class="btn btn-sm btn-secondary" data-perm-preset="full">Full Access (All)</button>
         </div>
 
@@ -1213,7 +1265,8 @@
     </div>
 
     <!-- Sign Out Confirmation Modal -->
-    <div id="signout-modal" class="confirm-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="signout-modal-title">
+    <div id="signout-modal" class="confirm-modal-backdrop hidden no-print" role="dialog" aria-modal="true"
+      aria-labelledby="signout-modal-title">
       <div class="confirm-modal-card">
         <div class="confirm-modal-icon">🔒</div>
         <h3 id="signout-modal-title">Sign Out of Portal?</h3>
@@ -1246,11 +1299,13 @@
     </div>
 
     <!-- One-Time Recovery Key / Reset Code Display Modal -->
-    <div id="secret-modal" class="confirm-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="secret-modal-title">
+    <div id="secret-modal" class="confirm-modal-backdrop hidden no-print" role="dialog" aria-modal="true"
+      aria-labelledby="secret-modal-title">
       <div class="confirm-modal-card secret-modal-card">
         <div id="secret-modal-eyebrow" class="auth-card-eyebrow">ONE-TIME SECURITY CODE</div>
         <h3 id="secret-modal-title">Save Your Recovery Key</h3>
-        <p id="secret-modal-desc" class="muted">Store this securely. For your safety, it cannot be viewed again after closing this window.</p>
+        <p id="secret-modal-desc" class="muted">Store this securely. For your safety, it cannot be viewed again after
+          closing this window.</p>
         <div id="secret-modal-code" class="secret-code-display"></div>
         <div id="secret-modal-extra" class="secret-modal-extra muted hidden"></div>
         <div class="secret-modal-tools">
@@ -1263,13 +1318,15 @@
       </div>
     </div>
     <!-- Chat Photo Lightbox Modal -->
-    <div id="chat-image-modal" class="confirm-modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="chat-image-modal-title">
+    <div id="chat-image-modal" class="confirm-modal-backdrop hidden no-print" role="dialog" aria-modal="true"
+      aria-labelledby="chat-image-modal-title">
       <div class="confirm-modal-card chat-lightbox-card">
         <div class="chat-lightbox-head">
           <strong id="chat-image-modal-title">Photo Preview</strong>
           <div class="chat-lightbox-actions">
             <a id="chat-image-modal-download" class="btn btn-sm btn-secondary" download="photo.jpg">⬇ Save</a>
-            <button id="chat-image-modal-close" type="button" class="btn btn-sm btn-secondary" aria-label="Close photo preview">✕</button>
+            <button id="chat-image-modal-close" type="button" class="btn btn-sm btn-secondary"
+              aria-label="Close photo preview">✕</button>
           </div>
         </div>
         <div class="chat-lightbox-body">
