@@ -50,6 +50,9 @@
     activeSectionIndex: 0,
     formData: createEmptyFormData(),
     summaryId: null,
+    contractorDocs: [],
+    contractorDocsContractorId: null,
+    contractorDocCache: new Map(),
     compareSelectedIds: null,
     compareFilter: 'all',
     currentRouteMode: 'contracts',
@@ -383,6 +386,7 @@
     activeSectionHeader: document.getElementById('active-section-header'),
     formValidityAlertBanner: document.getElementById('form-validity-alert-banner'),
     formFieldsContainer: document.getElementById('form-fields-container'),
+    formDocsPanel: document.getElementById('form-docs-panel'),
     contractorForm: document.getElementById('contractor-form'),
     prevSectionBtn: document.getElementById('prev-section-btn'),
     nextSectionBtn: document.getElementById('next-section-btn'),
@@ -391,6 +395,7 @@
     summaryEditBtn: document.getElementById('summary-edit-btn'),
     summaryPrintBtn: document.getElementById('summary-print-btn'),
     summaryTitle: document.getElementById('summary-title'),
+    summaryDocsPanel: document.getElementById('summary-docs-panel'),
     summarySheet: document.getElementById('summary-sheet'),
     compareBackBtn: document.getElementById('compare-back-btn'),
     comparePrintBtn: document.getElementById('compare-print-btn'),
@@ -1238,11 +1243,17 @@
               .join('')}</div>`
           : '';
 
+        const docCount = Number(c.documentCount || 0);
+        const docBadgeHtml = docCount > 0
+          ? `<div class="list-validity-alerts"><span class="pill pill-neutral">📎 ${docCount} Document${docCount === 1 ? '' : 's'}</span></div>`
+          : '';
+
         return `
           <tr>
             <td data-label="Contractor Name">
               <strong>${escapeHtml(c.bidderName)}</strong>
               <div class="muted">${escapeHtml(c.address || '')}</div>
+              ${docBadgeHtml}
               ${alertsHtml}
             </td>
             <td data-label="ICTAD / CIDA Reg No">${escapeHtml(c.cidaRegNo || '—')}</td>
@@ -1409,6 +1420,9 @@
     state.formData = createEmptyFormData();
     state.currentRouteMode = `new:${state.activeContractId}`;
     els.formPageTitle.textContent = 'Add New Contractor';
+    state.contractorDocs = [];
+    state.contractorDocsContractorId = null;
+    renderContractorDocsPanels();
     renderForm();
     switchView('form');
     await loadKnownCidaProfiles();
@@ -1446,6 +1460,7 @@
     els.formPageTitle.textContent = `Edit: ${found.bidderName}`;
     renderForm();
     switchView('form');
+    loadContractorDocuments(state.activeContractId, id);
   }
 
   function renderSectionNav() {
@@ -1967,6 +1982,466 @@
     `;
 
     switchView('summary', options);
+    loadContractorDocuments(state.activeContractId, id);
+  }
+
+  const DOC_CATEGORIES = [
+    'CIDA Certificate',
+    'Bid Security',
+    'Audited Financial Reports',
+    'Form of Bid / POA',
+    'Priced BOQ',
+    'Other'
+  ];
+
+  function buildDocsPanelMarkup(prefix, contractorId) {
+    if (!contractorId) {
+      return `
+        <div class="docs-panel-head">
+          <div>
+            <h3>📎 Supporting Documents &amp; PDFs</h3>
+            <p class="muted">Save this contractor first to upload Bid Security, CIDA Certificate, Audited Financial Reports, or other PDFs/photos.</p>
+          </div>
+        </div>
+      `;
+    }
+
+    const docs = state.contractorDocs || [];
+    const canUpload = hasPermission('canCreate') || hasPermission('canEdit');
+    const canDelete = hasPermission('canDelete');
+
+    const uploadHtml = canUpload
+      ? `
+        <div class="docs-upload-bar no-print">
+          <select id="${prefix}-doc-cat" aria-label="Document category">
+            ${DOC_CATEGORIES.map((cat) => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`).join('')}
+          </select>
+          <input id="${prefix}-doc-note" type="text" maxlength="200" placeholder="Optional note (e.g. BG #1234, FY 2025)..." />
+          <input id="${prefix}-doc-file" type="file" accept="application/pdf,image/png,image/jpeg,image/webp,image/gif" class="hidden" />
+          <button type="button" class="btn btn-sm btn-primary" data-doc-pick="${prefix}">📎 Upload PDF / Photo</button>
+        </div>
+      `
+      : '';
+
+    const listHtml =
+      docs.length === 0
+        ? '<p class="muted" style="margin:4px 0 0;">No supporting documents uploaded for this contractor yet.</p>'
+        : `
+          <div class="docs-list">
+            ${docs
+              .map((d) => {
+                const isPdf = d.mimeType === 'application/pdf';
+                const sizeStr = formatBytesHuman(d.fileSize);
+                const byLabel = (d.uploadedBy && (d.uploadedBy.fullName || d.uploadedBy.email)) || 'User';
+                const dateStr = formatCallDateTime(d.createdAt);
+                const ocr = d.ocrAnalysis;
+                let ocrHtml = '';
+                if (ocr) {
+                  const sum = ocr.summary || {};
+                  const methodLabel =
+                    ocr.method === 'pdf-text'
+                      ? 'PDF Text Scan'
+                      : ocr.method === 'pdf-ocr'
+                        ? 'Scanned PDF OCR'
+                        : ocr.method === 'image-ocr'
+                          ? 'Photo OCR'
+                          : 'OCR Scan';
+                  const comps = Array.isArray(ocr.comparisons) ? ocr.comparisons : [];
+                  const rowsHtml = comps
+                    .map((row) => {
+                      let pillCls = 'pill-neutral';
+                      if (row.status === 'match') pillCls = 'pill-pass';
+                      else if (row.status === 'mismatch' || row.status === 'below_req') pillCls = 'pill-fail';
+                      else if (row.status === 'form_empty') pillCls = 'pill-warn';
+                      const fillBtnHtml =
+                        canUpload && row.canFill
+                          ? `<button type="button" class="btn btn-sm btn-secondary" data-ocr-fill-doc="${escapeHtml(d.id)}" data-ocr-fill-key="${escapeHtml(row.fieldKey)}">Fill to Form</button>`
+                          : '—';
+                      return `
+                        <tr>
+                          <td>${row.row ? `<span class="compare-row-tag">Row ${row.row}</span>` : ''}${escapeHtml(row.label)}</td>
+                          <td><strong>${escapeHtml(row.docDisplay)}</strong></td>
+                          <td>${escapeHtml(row.formDisplay)}</td>
+                          <td>${escapeHtml(row.reqDisplay)}</td>
+                          <td><span class="pill ${pillCls}" title="${escapeHtml(row.message)}">${escapeHtml(row.statusLabel)}</span></td>
+                          <td class="no-print">${fillBtnHtml}</td>
+                        </tr>
+                      `;
+                    })
+                    .join('');
+
+                  ocrHtml = `
+                    <div class="doc-ocr-box">
+                      <div class="doc-ocr-head">
+                        <div class="doc-ocr-pills">
+                          <span class="pill pill-neutral">🔎 ${escapeHtml(methodLabel)}</span>
+                          ${sum.matches ? `<span class="pill pill-pass">✅ ${sum.matches} Match</span>` : ''}
+                          ${sum.mismatches ? `<span class="pill pill-fail">❌ ${sum.mismatches} Mismatch</span>` : ''}
+                          ${sum.warnings ? `<span class="pill pill-fail">⚠ ${sum.warnings} Below Req / Expiry</span>` : ''}
+                          ${sum.fillable ? `<span class="pill pill-warn">💡 ${sum.fillable} Fillable</span>` : ''}
+                        </div>
+                        <div class="doc-item-actions no-print">
+                          <button type="button" class="btn btn-sm btn-secondary" data-doc-recompare="${escapeHtml(d.id)}">↻ Re-Compare</button>
+                          ${ocr.rawTextSnippet ? `<button type="button" class="btn btn-sm btn-secondary" data-doc-toggle-raw="${escapeHtml(d.id)}">📝 OCR Text</button>` : ''}
+                        </div>
+                      </div>
+                      ${
+                        comps.length > 0
+                          ? `
+                            <div class="doc-ocr-table-wrap">
+                              <table class="doc-ocr-table">
+                                <thead>
+                                  <tr>
+                                    <th>Field</th>
+                                    <th>Document (OCR)</th>
+                                    <th>Form Value</th>
+                                    <th>Requirement</th>
+                                    <th>Comparison</th>
+                                    <th class="no-print">Action</th>
+                                  </tr>
+                                </thead>
+                                <tbody>${rowsHtml}</tbody>
+                              </table>
+                            </div>
+                          `
+                          : `<div class="muted" style="font-size:0.78rem;">${ocr.error ? `OCR note: ${escapeHtml(ocr.error)}` : 'No matching L1 numbers/dates were auto-detected from this scan. Open "OCR Text" to inspect raw read text.'}</div>`
+                      }
+                      ${ocr.rawTextSnippet ? `<pre class="doc-ocr-raw hidden" data-ocr-raw-for="${escapeHtml(d.id)}">${escapeHtml(ocr.rawTextSnippet)}</pre>` : ''}
+                    </div>
+                  `;
+                }
+
+                return `
+                  <div class="doc-item-card-wrap">
+                    <div class="doc-item-card">
+                      <div class="doc-item-left">
+                        <span class="doc-item-icon ${isPdf ? 'is-pdf' : ''}" aria-hidden="true">${isPdf ? '📄' : '📷'}</span>
+                        <div class="doc-item-meta">
+                          <div class="doc-item-title-row">
+                            <span class="pill pill-neutral">${escapeHtml(d.category)}</span>
+                            <span class="doc-item-name">${escapeHtml(d.fileName)}</span>
+                          </div>
+                          <div class="doc-item-sub">
+                            ${sizeStr ? `${escapeHtml(sizeStr)} · ` : ''}Uploaded by ${escapeHtml(byLabel)}${dateStr !== '—' ? ` on ${escapeHtml(dateStr)}` : ''}${d.note ? ` · Note: ${escapeHtml(d.note)}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <div class="doc-item-actions no-print">
+                        <button type="button" class="btn btn-sm btn-secondary" data-doc-view="${escapeHtml(d.id)}">${isPdf ? '👁 View PDF' : '👁 Preview'}</button>
+                        <button type="button" class="btn btn-sm btn-secondary" data-doc-download="${escapeHtml(d.id)}">⬇ Download</button>
+                        ${canDelete ? `<button type="button" class="btn btn-sm btn-danger" data-doc-delete="${escapeHtml(d.id)}">Delete</button>` : ''}
+                      </div>
+                    </div>
+                    ${ocrHtml}
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        `;
+
+    return `
+      <div class="docs-panel-head">
+        <div>
+          <h3>📎 Supporting Documents &amp; OCR Auto-Check (${docs.length})</h3>
+          <p class="muted">Upload Bid Security, CIDA Certificate, Audited Financial Reports, or BOQ (PDF / Photo up to 5 MB) — OCR automatically reads &amp; compares against the Contractor Form and Contract Requirements.</p>
+        </div>
+      </div>
+      ${uploadHtml}
+      ${listHtml}
+    `;
+  }
+
+  function renderContractorDocsPanels() {
+    if (els.formDocsPanel) {
+      if (!els.viewForm.classList.contains('hidden')) {
+        els.formDocsPanel.classList.remove('hidden');
+        els.formDocsPanel.innerHTML = buildDocsPanelMarkup('form', state.editingId);
+      } else {
+        els.formDocsPanel.classList.add('hidden');
+      }
+    }
+    if (els.summaryDocsPanel) {
+      if (!els.viewSummary.classList.contains('hidden') && state.summaryId) {
+        els.summaryDocsPanel.classList.remove('hidden');
+        els.summaryDocsPanel.innerHTML = buildDocsPanelMarkup('summary', state.summaryId);
+      } else {
+        els.summaryDocsPanel.classList.add('hidden');
+      }
+    }
+  }
+
+  async function loadContractorDocuments(contractId, contractorId) {
+    if (!contractId || !contractorId) {
+      state.contractorDocs = [];
+      state.contractorDocsContractorId = null;
+      renderContractorDocsPanels();
+      return;
+    }
+    state.contractorDocsContractorId = contractorId;
+    renderContractorDocsPanels();
+    try {
+      const res = await api(
+        `/api/contracts/${encodeURIComponent(contractId)}/contractors/${encodeURIComponent(contractorId)}/documents`
+      );
+      if (state.contractorDocsContractorId === contractorId) {
+        state.contractorDocs = res.documents || [];
+        renderContractorDocsPanels();
+      }
+    } catch {
+      if (state.contractorDocsContractorId === contractorId) {
+        state.contractorDocs = [];
+        renderContractorDocsPanels();
+      }
+    }
+  }
+
+  async function fetchFullContractorDocument(contractId, contractorId, docId) {
+    const cacheKey = `${contractId}:${contractorId}:${docId}`;
+    if (state.contractorDocCache.has(cacheKey)) {
+      return state.contractorDocCache.get(cacheKey);
+    }
+    const res = await api(
+      `/api/contracts/${encodeURIComponent(contractId)}/contractors/${encodeURIComponent(contractorId)}/documents/${encodeURIComponent(docId)}`
+    );
+    if (res && res.document) {
+      state.contractorDocCache.set(cacheKey, res.document);
+      return res.document;
+    }
+    return null;
+  }
+
+  async function handleContractorDocUpload(prefix, file, contractorId) {
+    if (!file || !state.activeContractId || !contractorId) return;
+    const type = String(file.type || '').toLowerCase();
+    const isPdf = type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+    const isAllowedImg = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif'].includes(type);
+    if (!isPdf && !isAllowedImg) {
+      showToast('Only PDF, PNG, JPG, WEBP, or GIF files are supported.', true);
+      return;
+    }
+    const catEl = document.getElementById(`${prefix}-doc-cat`);
+    const noteEl = document.getElementById(`${prefix}-doc-note`);
+    const category = catEl ? catEl.value : 'Other';
+    const note = noteEl ? noteEl.value.trim() : '';
+
+    try {
+      let fileData = '';
+      let fileSize = file.size;
+      if (isPdf) {
+        if (file.size > 5 * 1024 * 1024) {
+          showToast('PDF file is too large (maximum 5 MB).', true);
+          return;
+        }
+        fileData = await blobToDataUrl(file);
+      } else if (type !== 'image/gif' && file.size > 1.5 * 1024 * 1024) {
+        fileData = await compressImageToDataUrl(file, 1800, 0.85);
+        fileSize = Math.round((fileData.length * 3) / 4);
+      } else {
+        if (file.size > 5 * 1024 * 1024) {
+          showToast('Photo is too large (maximum 5 MB).', true);
+          return;
+        }
+        fileData = await blobToDataUrl(file);
+      }
+      if (fileData.length > 7200000) {
+        showToast('File exceeds 5 MB upload limit after encoding.', true);
+        return;
+      }
+      showToast('Uploading & scanning document with OCR...');
+      const res = await api(
+        `/api/contracts/${encodeURIComponent(state.activeContractId)}/contractors/${encodeURIComponent(contractorId)}/documents`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            category,
+            fileName: file.name || (isPdf ? 'document.pdf' : 'photo.jpg'),
+            fileSize,
+            fileData,
+            note
+          })
+        }
+      );
+      if (res && res.document) {
+        state.contractorDocs.unshift(res.document);
+        const item = state.contractors.find((c) => c.id === contractorId);
+        if (item) {
+          item.documentCount = (Number(item.documentCount || 0) + 1);
+          renderContractorsList();
+        }
+        renderContractorDocsPanels();
+        const sum = res.document.ocrAnalysis && res.document.ocrAnalysis.summary;
+        if (sum && sum.totalFound > 0) {
+          showToast(
+            `OCR checked ${sum.totalFound} field(s): ${sum.matches || 0} match, ${sum.mismatches || 0} mismatch, ${sum.warnings || 0} alert(s).`
+          );
+        } else {
+          showToast(`Uploaded "${res.document.fileName}" successfully.`);
+        }
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not upload document.', true);
+    }
+  }
+
+  async function handleDocsPanelClick(e, contractorId) {
+    if (!contractorId || !state.activeContractId) return;
+    const pickBtn = e.target.closest('button[data-doc-pick]');
+    if (pickBtn) {
+      const prefix = pickBtn.dataset.docPick;
+      const input = document.getElementById(`${prefix}-doc-file`);
+      if (input) input.click();
+      return;
+    }
+
+    const viewBtn = e.target.closest('button[data-doc-view]');
+    if (viewBtn) {
+      const docId = viewBtn.dataset.docView;
+      try {
+        viewBtn.disabled = true;
+        const fullDoc = await fetchFullContractorDocument(state.activeContractId, contractorId, docId);
+        if (!fullDoc || !fullDoc.fileData) return;
+        if (fullDoc.mimeType === 'application/pdf') {
+          const blob = dataUrlToBlob(fullDoc.fileData);
+          if (blob) {
+            const url = URL.createObjectURL(blob);
+            window.open(url, '_blank', 'noopener');
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+          }
+        } else if (els.chatImageModal && els.chatImageModalImg) {
+          els.chatImageModalImg.src = fullDoc.fileData;
+          if (els.chatImageModalTitle) els.chatImageModalTitle.textContent = `${fullDoc.category}: ${fullDoc.fileName}`;
+          if (els.chatImageModalDownload) {
+            els.chatImageModalDownload.href = fullDoc.fileData;
+            els.chatImageModalDownload.download = fullDoc.fileName || 'photo.jpg';
+          }
+          els.chatImageModal.classList.remove('hidden');
+        }
+      } catch (err) {
+        showToast(err.message || 'Could not open document.', true);
+      } finally {
+        viewBtn.disabled = false;
+      }
+      return;
+    }
+
+    const dlBtn = e.target.closest('button[data-doc-download]');
+    if (dlBtn) {
+      const docId = dlBtn.dataset.docDownload;
+      try {
+        dlBtn.disabled = true;
+        const fullDoc = await fetchFullContractorDocument(state.activeContractId, contractorId, docId);
+        if (!fullDoc || !fullDoc.fileData) return;
+        const a = document.createElement('a');
+        a.href = fullDoc.fileData;
+        a.download = fullDoc.fileName || 'document';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } catch (err) {
+        showToast(err.message || 'Could not download document.', true);
+      } finally {
+        dlBtn.disabled = false;
+      }
+      return;
+    }
+
+    const delBtn = e.target.closest('button[data-doc-delete]');
+    if (delBtn) {
+      const docId = delBtn.dataset.docDelete;
+      if (!window.confirm('Delete this supporting document?')) return;
+      try {
+        delBtn.disabled = true;
+        await api(
+          `/api/contracts/${encodeURIComponent(state.activeContractId)}/contractors/${encodeURIComponent(contractorId)}/documents/${encodeURIComponent(docId)}`,
+          { method: 'DELETE' }
+        );
+        state.contractorDocs = (state.contractorDocs || []).filter((d) => d.id !== docId);
+        state.contractorDocCache.delete(`${state.activeContractId}:${contractorId}:${docId}`);
+        const item = state.contractors.find((c) => c.id === contractorId);
+        if (item) {
+          item.documentCount = Math.max(0, Number(item.documentCount || 0) - 1);
+          renderContractorsList();
+        }
+        renderContractorDocsPanels();
+        showToast('Document deleted.');
+      } catch (err) {
+        delBtn.disabled = false;
+        showToast(err.message || 'Could not delete document.', true);
+      }
+      return;
+    }
+
+    const rawToggleBtn = e.target.closest('button[data-doc-toggle-raw]');
+    if (rawToggleBtn) {
+      const docId = rawToggleBtn.dataset.docToggleRaw;
+      const panel = rawToggleBtn.closest('.doc-ocr-box');
+      const pre = panel ? panel.querySelector(`[data-ocr-raw-for="${docId}"]`) : null;
+      if (pre) pre.classList.toggle('hidden');
+      return;
+    }
+
+    const recompBtn = e.target.closest('button[data-doc-recompare]');
+    if (recompBtn) {
+      const docId = recompBtn.dataset.docRecompare;
+      try {
+        recompBtn.disabled = true;
+        const res = await api(
+          `/api/contracts/${encodeURIComponent(state.activeContractId)}/contractors/${encodeURIComponent(contractorId)}/documents/${encodeURIComponent(docId)}/compare`,
+          { method: 'POST' }
+        );
+        if (res && res.document) {
+          const idx = (state.contractorDocs || []).findIndex((d) => d.id === docId);
+          if (idx !== -1) state.contractorDocs[idx] = res.document;
+          renderContractorDocsPanels();
+          showToast('OCR comparison refreshed against latest form & requirements.');
+        }
+      } catch (err) {
+        showToast(err.message || 'Could not re-compare document.', true);
+      } finally {
+        recompBtn.disabled = false;
+      }
+      return;
+    }
+
+    const fillBtn = e.target.closest('button[data-ocr-fill-key]');
+    if (fillBtn) {
+      const docId = fillBtn.dataset.ocrFillDoc;
+      const fieldKey = fillBtn.dataset.ocrFillKey;
+      const docObj = (state.contractorDocs || []).find((d) => d.id === docId);
+      const comp = docObj && docObj.ocrAnalysis && (docObj.ocrAnalysis.comparisons || []).find((r) => r.fieldKey === fieldKey);
+      if (!comp) return;
+
+      if (!els.viewForm.classList.contains('hidden') && state.editingId === contractorId) {
+        state.formData[fieldKey] = comp.docValueRaw;
+        state.isDirty = true;
+        renderForm();
+        refreshLiveCalculations();
+        showToast(`Filled "${comp.label}" into form — click Save Contractor to save.`);
+      } else {
+        const contractor = state.contractors.find((c) => c.id === contractorId);
+        if (!contractor) return;
+        try {
+          fillBtn.disabled = true;
+          const payload = { ...contractor, [fieldKey]: comp.docValueRaw };
+          await api(
+            `/api/contracts/${encodeURIComponent(state.activeContractId)}/contractors/${encodeURIComponent(contractorId)}`,
+            { method: 'PUT', body: JSON.stringify(payload) }
+          );
+          await api(
+            `/api/contracts/${encodeURIComponent(state.activeContractId)}/contractors/${encodeURIComponent(contractorId)}/documents/${encodeURIComponent(docId)}/compare`,
+            { method: 'POST' }
+          );
+          await loadContractWorkspace(state.activeContractId);
+          openSummary(contractorId, { skipHistory: true });
+          showToast(`Updated "${comp.label}" from OCR document.`);
+        } catch (err) {
+          showToast(err.message || 'Could not update contractor field.', true);
+        } finally {
+          fillBtn.disabled = false;
+        }
+      }
+    }
   }
 
   function formatComparisonValue(field, val) {
@@ -4255,8 +4730,11 @@
         }
         state.activeSectionIndex = idx;
         els.formPageTitle.textContent = 'Add New Contractor';
+        state.contractorDocs = [];
+        state.contractorDocsContractorId = null;
         renderForm();
         switchView('form', { skipHistory: true });
+        renderContractorDocsPanels();
         return;
       }
       const editMatch = rest.match(/^edit\/([^/]+)(?:\/section\/(\d+))?$/);
@@ -4281,6 +4759,7 @@
         els.formPageTitle.textContent = `Edit: ${found.bidderName}`;
         renderForm();
         switchView('form', { skipHistory: true });
+        loadContractorDocuments(contractId, id);
         return;
       }
 
@@ -6949,6 +7428,23 @@
     if (state.summaryId) openEditForm(state.summaryId);
   });
   els.summaryPrintBtn.addEventListener('click', () => window.print());
+
+  if (els.formDocsPanel) {
+    els.formDocsPanel.addEventListener('click', (e) => handleDocsPanelClick(e, state.editingId));
+    els.formDocsPanel.addEventListener('change', async (e) => {
+      if (e.target && e.target.id === 'form-doc-file' && e.target.files && e.target.files[0]) {
+        await handleContractorDocUpload('form', e.target.files[0], state.editingId);
+      }
+    });
+  }
+  if (els.summaryDocsPanel) {
+    els.summaryDocsPanel.addEventListener('click', (e) => handleDocsPanelClick(e, state.summaryId));
+    els.summaryDocsPanel.addEventListener('change', async (e) => {
+      if (e.target && e.target.id === 'summary-doc-file' && e.target.files && e.target.files[0]) {
+        await handleContractorDocUpload('summary', e.target.files[0], state.summaryId);
+      }
+    });
+  }
 
   if (els.dashDeviceNotifBtn) els.dashDeviceNotifBtn.addEventListener('click', requestDeviceNotificationPermission);
   if (els.messagesDeviceNotifBtn) els.messagesDeviceNotifBtn.addEventListener('click', requestDeviceNotificationPermission);

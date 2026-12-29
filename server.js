@@ -119,7 +119,7 @@ async function sendWebPushToUser(userId, payload) {
   }
 }
 
-app.use(express.json({ limit: '4mb' }));
+app.use(express.json({ limit: '10mb' }));
 app.use('/api', (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
   next();
@@ -1570,6 +1570,85 @@ app.delete('/api/contracts/:contractId/contractors/:id', requireAuth, requirePer
     const ok = await storage.deleteContractor(req.params.contractId, req.params.id, req.user);
     if (!ok) return res.status(404).json({ error: 'Contractor not found' });
     res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Contractor Supporting Documents / PDF Attachments API
+app.get('/api/contracts/:contractId/contractors/:id/documents', requireAuth, requirePermission('canRead'), async (req, res) => {
+  try {
+    const documents = await storage.listContractorDocuments(req.params.contractId, req.params.id);
+    if (documents === null) return res.status(404).json({ error: 'Contractor not found' });
+    res.json({ ok: true, documents });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/contracts/:contractId/contractors/:id/documents/:docId', requireAuth, requirePermission('canRead'), async (req, res) => {
+  try {
+    const document = await storage.getContractorDocument(
+      req.params.contractId,
+      req.params.id,
+      req.params.docId
+    );
+    if (!document) return res.status(404).json({ error: 'Document not found' });
+    res.json({ ok: true, document });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/contracts/:contractId/contractors/:id/documents', requireAuth, async (req, res) => {
+  try {
+    const isAdmin = Boolean(req.user && req.user.role === 'admin');
+    const perms = (req.user && req.user.permissions) || {};
+    if (!isAdmin && !perms.canCreate && !perms.canEdit) {
+      return res.status(403).json({ error: 'Add or Edit permission required to upload contractor documents.' });
+    }
+    const document = await storage.createContractorDocument(
+      req.params.contractId,
+      req.params.id,
+      req.body || {},
+      req.user
+    );
+    res.status(201).json({ ok: true, document });
+  } catch (err) {
+    if (err && err.code === 'NOT_FOUND') {
+      return res.status(404).json({ error: err.message });
+    }
+    if (err && err.code === 'VALIDATION') {
+      return res.status(400).json({ error: err.message });
+    }
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/contracts/:contractId/contractors/:id/documents/:docId', requireAuth, requirePermission('canDelete'), async (req, res) => {
+  try {
+    const ok = await storage.deleteContractorDocument(
+      req.params.contractId,
+      req.params.id,
+      req.params.docId,
+      req.user
+    );
+    if (!ok) return res.status(404).json({ error: 'Document not found' });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/contracts/:contractId/contractors/:id/documents/:docId/compare', requireAuth, requirePermission('canRead'), async (req, res) => {
+  try {
+    const document = await storage.recompareContractorDocument(
+      req.params.contractId,
+      req.params.id,
+      req.params.docId
+    );
+    if (!document) return res.status(404).json({ error: 'Document not found' });
+    res.json({ ok: true, document });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

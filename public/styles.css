@@ -1558,7 +1558,10 @@ textarea.field-control {
   .app-main-area {
     margin-left: 0;
   }
-  .no-print {
+  .no-print,
+  .docs-panel,
+  .ocr-analysis-box,
+  .ocr-table-wrap {
     display: none !important;
   }
   .main-container {
@@ -3737,6 +3740,174 @@ textarea.field-control {
   border-radius: 6px;
   font-weight: 700;
   overflow-wrap: anywhere;
+}
+
+/* Contractor Supporting Documents / PDF Attachments */
+.docs-panel {
+  margin-top: 16px;
+  margin-bottom: 16px;
+}
+.docs-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.docs-upload-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+.docs-upload-bar select,
+.docs-upload-bar input[type="text"] {
+  padding: 7px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.84rem;
+  background: #ffffff;
+}
+.docs-upload-bar input[type="text"] {
+  flex: 1 1 180px;
+  min-width: 140px;
+}
+.docs-list {
+  display: grid;
+  gap: 8px;
+}
+.doc-item-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+}
+.doc-item-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.doc-item-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: #eaf1fb;
+  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  flex: 0 0 auto;
+}
+.doc-item-icon.is-pdf {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.doc-item-meta {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.doc-item-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.doc-item-name {
+  font-weight: 700;
+  font-size: 0.86rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.doc-item-sub {
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.doc-item-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.doc-item-card-wrap {
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff;
+  overflow: hidden;
+}
+.doc-item-card-wrap .doc-item-card {
+  border: none;
+  border-radius: 0;
+}
+.doc-ocr-box {
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+  padding: 10px 12px;
+}
+.doc-ocr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.doc-ocr-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.doc-ocr-table-wrap {
+  overflow-x: auto;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+.doc-ocr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.79rem;
+}
+.doc-ocr-table th,
+.doc-ocr-table td {
+  padding: 7px 9px;
+  border-bottom: 1px solid #f1f5f9;
+  text-align: left;
+  vertical-align: top;
+}
+.doc-ocr-table th {
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.doc-ocr-raw {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 8px;
+  font-size: 0.74rem;
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow-y: auto;
 }
 .chat-mic-btn {
   width: 42px;

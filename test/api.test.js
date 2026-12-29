@@ -2099,3 +2099,314 @@ test('Admin-only Audit Trail records Contract & Contractor creates, field-level 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Contractor supporting PDF and photo documents support upload, preview, RBAC, audit trail, and cascade delete', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l1-portal-docs-'));
+  const port = 3530;
+  const proc = await startTestServer(port, tmpDir);
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const setupRes = await fetch(`${base}/api/auth/setup-admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Doc Admin',
+        email: 'admin@rda.gov.lk',
+        designation: 'Project Engineer',
+        password: 'admin-pass-1'
+      })
+    }).then((r) => r.json());
+    const adminHeaders = { Authorization: `Bearer ${setupRes.token}`, 'Content-Type': 'application/json' };
+
+    await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'Reader Staff',
+        email: 'reader@rda.gov.lk',
+        designation: 'Assistant Engineer',
+        password: 'staff-pass-1'
+      })
+    });
+    const usersData = await fetch(`${base}/api/admin/users`, { headers: adminHeaders }).then((r) => r.json());
+    const readerId = usersData.users.find((u) => u.email === 'reader@rda.gov.lk').id;
+    await fetch(`${base}/api/admin/users/${readerId}/approve`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ permissions: { canRead: true, canCreate: false, canEdit: false, canDelete: false } })
+    });
+    const readerLogin = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'reader@rda.gov.lk', password: 'staff-pass-1' })
+    }).then((r) => r.json());
+    const readerHeaders = { Authorization: `Bearer ${readerLogin.token}`, 'Content-Type': 'application/json' };
+
+    const cRes = await fetch(`${base}/api/contracts`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ contractNumber: 'RDA-DOC-01', project: 'Docs Check' })
+    }).then((r) => r.json());
+    const contractId = cRes.contract.id;
+
+    const bRes = await fetch(`${base}/api/contracts/${contractId}/contractors`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ cidaRegNo: 'CIDA-DOC-1', bidderName: 'Doc Builders Ltd' })
+    }).then((r) => r.json());
+    const contractorId = bRes.contractor.id;
+
+    // 1. Admin uploads a Bid Security PDF and a CIDA Certificate PNG
+    const samplePdf = `data:application/pdf;base64,${Buffer.from('%PDF-1.4 bank guarantee').toString('base64')}`;
+    const pdfUp = await fetch(`${base}/api/contracts/${contractId}/contractors/${contractorId}/documents`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        category: 'Bid Security',
+        fileName: 'commercial-bank-bg.pdf',
+        fileData: samplePdf,
+        note: 'BG #4455'
+      })
+    });
+    assert.equal(pdfUp.status, 201);
+    const pdfDoc = (await pdfUp.json()).document;
+    assert.equal(pdfDoc.category, 'Bid Security');
+    assert.equal(pdfDoc.fileData, undefined);
+
+    const samplePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const pngUp = await fetch(`${base}/api/contracts/${contractId}/contractors/${contractorId}/documents`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        category: 'CIDA Certificate',
+        fileName: 'cida-cert.png',
+        fileData: samplePng
+      })
+    });
+    assert.equal(pngUp.status, 201);
+
+    // 2. Contractors list carries lightweight documentCount === 2
+    const listData = await fetch(`${base}/api/contracts/${contractId}/contractors`, { headers: readerHeaders }).then((r) => r.json());
+    assert.equal(listData.contractors[0].documentCount, 2);
+
+    // 3. Read-only Staff can list & fetch full document data, but cannot upload or delete
+    const docsMeta = await fetch(`${base}/api/contracts/${contractId}/contractors/${contractorId}/documents`, {
+      headers: readerHeaders
+    }).then((r) => r.json());
+    assert.equal(docsMeta.documents.length, 2);
+    assert.equal(docsMeta.documents[0].fileData, undefined);
+
+    const fullDoc = await fetch(`${base}/api/contracts/${contractId}/contractors/${contractorId}/documents/${pdfDoc.id}`, {
+      headers: readerHeaders
+    }).then((r) => r.json());
+    assert.equal(fullDoc.document.fileData, samplePdf);
+
+    const blockedUp = await fetch(`${base}/api/contracts/${contractId}/contractors/${contractorId}/documents`, {
+      method: 'POST',
+      headers: readerHeaders,
+      body: JSON.stringify({ category: 'Other', fileName: 'x.pdf', fileData: samplePdf })
+    });
+    assert.equal(blockedUp.status, 403);
+
+    const blockedDel = await fetch(`${base}/api/contracts/${contractId}/contractors/${contractorId}/documents/${pdfDoc.id}`, {
+      method: 'DELETE',
+      headers: readerHeaders
+    });
+    assert.equal(blockedDel.status, 403);
+
+    // 4. Reject unsafe SVG upload
+    const unsafeUp = await fetch(`${base}/api/contracts/${contractId}/contractors/${contractorId}/documents`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        category: 'Other',
+        fileName: 'bad.svg',
+        fileData: `data:image/svg+xml;base64,${Buffer.from('<svg></svg>').toString('base64')}`
+      })
+    });
+    assert.equal(unsafeUp.status, 400);
+
+    // 5. Admin deletes the PDF and verifies Audit Trail recorded upload + delete
+    const delRes = await fetch(`${base}/api/contracts/${contractId}/contractors/${contractorId}/documents/${pdfDoc.id}`, {
+      method: 'DELETE',
+      headers: adminHeaders
+    });
+    assert.equal(delRes.status, 200);
+
+    const audit = await fetch(`${base}/api/admin/audit-logs`, { headers: adminHeaders }).then((r) => r.json());
+    assert.ok(audit.logs.some((l) => l.changes.some((ch) => ch.fieldKey === 'document_upload' && /commercial-bank-bg\.pdf/.test(ch.newValue))));
+    assert.ok(audit.logs.some((l) => l.changes.some((ch) => ch.fieldKey === 'document_delete' && ch.oldValue === 'commercial-bank-bg.pdf')));
+
+    // 6. Cascade delete cleans up remaining documents
+    await fetch(`${base}/api/contracts/${contractId}/contractors/${contractorId}`, {
+      method: 'DELETE',
+      headers: adminHeaders
+    });
+    const afterCascade = await fetch(`${base}/api/contracts/${contractId}/contractors/${contractorId}/documents`, {
+      headers: adminHeaders
+    });
+    assert.equal(afterCascade.status, 404);
+  } finally {
+    proc.kill();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Offline OCR extracts L1 fields from Bid Security & CIDA documents and compares with Form & Requirements', async () => {
+  const ocr = require('../lib/ocr');
+
+  // 1. Bid Security text extraction & comparison (Match, Mismatch, Below Req, Not in Form)
+  const bidSecText = `
+    BANK GUARANTEE FOR BID SECURITY
+    Issuing Bank: Commercial Bank
+    Bid Security Amount: Rs. 1,800,000.00
+    Valid Until: 15 August 2027
+  `;
+  const extractedBidSec = ocr.extractL1FieldsFromText(bidSecText, 'Bid Security');
+  assert.equal(extractedBidSec.bidSecurityBank, 'Commercial Bank');
+  assert.equal(extractedBidSec.bidSecurityAmount, 1800000);
+  assert.equal(extractedBidSec.bidSecurityValidity, '2027-08-15');
+
+  const contract = {
+    requirements: {
+      bidSecurityAmount: 2000000,
+      bidSecurityValidity: '2027-06-30',
+      specialty: 'Highways'
+    }
+  };
+  const contractor = {
+    bidSecurityBank: 'Bank of Ceylon',
+    bidSecurityAmount: 1800000,
+    bidSecurityValidity: ''
+  };
+  const cmp = ocr.compareExtractedFields(extractedBidSec, contractor, contract, {
+    now: new Date('2026-12-28T00:00:00Z')
+  });
+  const bankCmp = cmp.comparisons.find((r) => r.fieldKey === 'bidSecurityBank');
+  assert.equal(bankCmp.status, 'mismatch');
+  const amtCmp = cmp.comparisons.find((r) => r.fieldKey === 'bidSecurityAmount');
+  assert.equal(amtCmp.status, 'below_req');
+  const valCmp = cmp.comparisons.find((r) => r.fieldKey === 'bidSecurityValidity');
+  assert.equal(valCmp.status, 'form_empty');
+
+  // 2. CIDA Certificate extraction & grade normalization (C-2 matches C2)
+  const cidaText = `
+    CIDA Registration No: C-3640
+    Grade: C-2
+    Specialty: Highways
+    Expiry Date: 31-12-2028
+  `;
+  const extractedCida = ocr.extractL1FieldsFromText(cidaText, 'CIDA Certificate');
+  assert.equal(extractedCida.cidaRegNo, 'C-3640');
+  assert.equal(extractedCida.grade, 'C-2');
+  assert.equal(extractedCida.specialty, 'Highways');
+  assert.equal(extractedCida.cidaExpiryDate, '2028-12-31');
+
+  const cidaCmp = ocr.compareExtractedFields(
+    extractedCida,
+    { cidaRegNo: 'C3640', grade: 'C2', specialty: 'Highways', cidaExpiryDate: '2028-12-31' },
+    contract,
+    { now: new Date('2026-12-28T00:00:00Z') }
+  );
+  assert.equal(cidaCmp.summary.matches, 4);
+  assert.equal(cidaCmp.summary.mismatches, 0);
+
+  // 2b. Printed L1 Summary PDF text must not extract FIN 3.1 (3.10) or Section "6." (6.00) or wrong Mn scaling
+  const l1SummaryPdfText = `
+    1. Bidder Information
+    Row 6 ICTAD / CIDA Reg No. 23453
+    Row 9 Specialty bnnnn Bridge
+    2. Bid Security & Bid Form
+    Row 13 Bid Security Amount (Rs) 6,666,666,666,666,666.00 Rs
+    5. Financial Situation
+    Row 33 Average Net Worth (Rs Mn) FIN 3.1 - Positive 55,555,555,555,555,560,000.00 Rs Mn
+    Row 35 Current Assets (Rs) FIN 3.1 - Positive 88,888,888,888,888,900.00 Rs
+    Row 36 Current Liabilities (Rs) FIN 3.1 - Positive 999,999,999,999,999.00 Rs
+    6. Bid Price Evaluation
+    Row 71 Read out Bid Price with PS & Contingencies (Rs) — 777,777.00 Rs
+  `;
+  const extractedL1Summary = ocr.extractL1FieldsFromText(l1SummaryPdfText, 'CIDA Certificate');
+  assert.equal(extractedL1Summary.cidaRegNo, '23453');
+  assert.equal(extractedL1Summary.bidSecurityAmount, 6666666666666666);
+  assert.equal(extractedL1Summary.avgNetWorth, 55555555555555560000);
+  assert.equal(extractedL1Summary.currentAssets2025, 88888888888888900);
+  assert.equal(extractedL1Summary.currentLiabilities2025, 999999999999999);
+  assert.equal(extractedL1Summary.readOutBidPrice, 777777);
+
+  const l1SummaryCmp = ocr.compareExtractedFields(
+    extractedL1Summary,
+    {
+      cidaRegNo: '23453',
+      specialty: 'Bridge',
+      bidSecurityAmount: 6666666666666666,
+      avgNetWorth: 55555555555555560000,
+      currentAssets2025: 88888888888888900,
+      currentLiabilities2025: 999999999999999,
+      readOutBidPrice: 777777
+    },
+    contract,
+    { now: new Date('2026-12-28T00:00:00Z') }
+  );
+  assert.equal(l1SummaryCmp.summary.mismatches, 0);
+  assert.equal(l1SummaryCmp.summary.matches, 7);
+
+  // 3. Upload a real image via API -> OCR runs automatically & Re-Compare reflects Form update
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l1-portal-ocr-'));
+  const port = 3535;
+  const proc = await startTestServer(port, tmpDir);
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const setupRes = await fetch(`${base}/api/auth/setup-admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: 'OCR Admin',
+        email: 'admin@rda.gov.lk',
+        designation: 'Project Engineer',
+        password: 'admin-pass-1'
+      })
+    }).then((r) => r.json());
+    const adminHeaders = { Authorization: `Bearer ${setupRes.token}`, 'Content-Type': 'application/json' };
+
+    const cRes = await fetch(`${base}/api/contracts`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ contractNumber: 'RDA-OCR-01', project: 'OCR Check' })
+    }).then((r) => r.json());
+    const cid = cRes.contract.id;
+
+    const bRes = await fetch(`${base}/api/contracts/${cid}/contractors`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ cidaRegNo: 'CIDA-OCR-1', bidderName: 'OCR Builders' })
+    }).then((r) => r.json());
+    const bid = bRes.contractor.id;
+
+    const samplePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAIAAAACUFjqAAAAEklEQVR4nGP8z4APMOGVHbHSAEEsAROxCnMTAAAAAElFTkSuQmCC';
+    const upRes = await fetch(`${base}/api/contracts/${cid}/contractors/${bid}/documents`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        category: 'Bid Security',
+        fileName: 'bg-scan.png',
+        fileData: samplePng
+      })
+    });
+    assert.equal(upRes.status, 201);
+    const upJson = await upRes.json();
+    assert.ok(upJson.document.ocrAnalysis);
+    assert.equal(upJson.document.ocrAnalysis.method, 'image-ocr');
+
+    const recompRes = await fetch(
+      `${base}/api/contracts/${cid}/contractors/${bid}/documents/${upJson.document.id}/compare`,
+      { method: 'POST', headers: adminHeaders }
+    );
+    assert.equal(recompRes.status, 200);
+    const recompJson = await recompRes.json();
+    assert.ok(recompJson.document.ocrAnalysis);
+  } finally {
+    proc.kill();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
