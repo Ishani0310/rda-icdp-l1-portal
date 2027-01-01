@@ -338,6 +338,13 @@ test('Full Contract & Contractor CRUD, validation, comments/flags, cascading del
       })
     }).then((r) => r.json());
 
+    const healthWithStats = await fetch(`${base}/api/health`).then((r) => r.json());
+    assert.equal(healthWithStats.publicStats.contractsCount, 2);
+    assert.equal(healthWithStats.publicStats.contractorsCount, 2);
+    assert.equal(healthWithStats.publicStats.responsiveCount, 2);
+    assert.equal(healthWithStats.publicStats.profilesCount, 2);
+    assert.equal(JSON.stringify(healthWithStats.publicStats).includes('Contractor Alpha'), false);
+
     // Same CIDA allowed in LOT-02
     const lot2B1 = await apiFetch(`${base}/api/contracts/${c2Id}/contractors`, {
       method: 'POST',

@@ -370,13 +370,17 @@ function requirePermission(permKey) {
 
 app.get('/api/health', async (req, res, next) => {
   try {
-    const setupRequired = await isInitialSetupRequired();
+    const [setupRequired, publicStats] = await Promise.all([
+      isInitialSetupRequired(),
+      storage.getPublicPortalStats()
+    ]);
     res.json({
       ok: true,
       authRequired: true,
       setupRequired,
       legacyPasswordEnabled: Boolean(APP_PASSWORD),
-      storage: storage.getStatus()
+      storage: storage.getStatus(),
+      publicStats
     });
   } catch (err) {
     next(err);

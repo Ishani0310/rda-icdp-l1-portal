@@ -63,6 +63,23 @@
   };
 
   const els = {
+    landingScreen: document.getElementById('landing-screen'),
+    landingBrandLink: document.getElementById('landing-brand-link'),
+    landingInstallBtn: document.getElementById('landing-install-btn'),
+    landingSigninBtn: document.getElementById('landing-signin-btn'),
+    landingStartBtn: document.getElementById('landing-start-btn'),
+    landingHeroCtaBtn: document.getElementById('landing-hero-cta-btn'),
+    landingHeroRegisterBtn: document.getElementById('landing-hero-register-btn'),
+    landingSecurityCtaBtn: document.getElementById('landing-security-cta-btn'),
+    landingFooterSigninBtn: document.getElementById('landing-footer-signin-btn'),
+    landingFooterRegisterBtn: document.getElementById('landing-footer-register-btn'),
+    landingStorageBadge: document.getElementById('landing-storage-badge'),
+    landingStatContracts: document.getElementById('landing-stat-contracts'),
+    landingStatBidders: document.getElementById('landing-stat-bidders'),
+    landingStatResponsive: document.getElementById('landing-stat-responsive'),
+    landingStatDocs: document.getElementById('landing-stat-docs'),
+    landingStatProfiles: document.getElementById('landing-stat-profiles'),
+    authBackHomeBtn: document.getElementById('auth-back-home-btn'),
     loginScreen: document.getElementById('login-screen'),
     authSetupPanel: document.getElementById('auth-setup-panel'),
     authMainPanel: document.getElementById('auth-main-panel'),
@@ -568,14 +585,45 @@
     els.registerForm.classList.toggle('hidden', !isRegister);
   }
 
-  async function refreshAuthStatusAndShowLogin() {
+  async function refreshAuthStatusAndShowLogin(mode) {
     try {
       const status = await fetch('/api/auth/status').then((r) => r.json());
       state.setupRequired = Boolean(status.setupRequired);
     } catch (_) {
       // keep current state.setupRequired on network hiccup
     }
-    showLogin();
+    showLogin(mode);
+  }
+
+  function updateLandingLiveStats(stats, storageInfo) {
+    const s = stats && typeof stats === 'object' ? stats : {};
+    const fmtNum = (n) => {
+      const val = Number(n);
+      return Number.isFinite(val) ? val.toLocaleString('en-US') : '—';
+    };
+    if (els.landingStatContracts) els.landingStatContracts.textContent = fmtNum(s.contractsCount);
+    if (els.landingStatBidders) els.landingStatBidders.textContent = fmtNum(s.contractorsCount);
+    if (els.landingStatResponsive) els.landingStatResponsive.textContent = fmtNum(s.responsiveCount);
+    if (els.landingStatProfiles) els.landingStatProfiles.textContent = fmtNum(s.profilesCount);
+    if (els.landingStatDocs) {
+      els.landingStatDocs.textContent = fmtNum(s.documentsCount);
+    }
+    if (els.landingStorageBadge) {
+      const isMongo = storageInfo && storageInfo.mode === 'mongodb';
+      els.landingStorageBadge.innerHTML = `<span class="landing-live-dot" aria-hidden="true"></span>${isMongo ? 'MongoDB Live' : 'Portal Live'}`;
+    }
+  }
+
+  async function refreshAuthStatusAndShowLanding() {
+    try {
+      const health = await fetch('/api/health', { cache: 'no-store' }).then((r) => r.json());
+      state.setupRequired = Boolean(health.setupRequired);
+      updateStoragePill(health.storage);
+      updateLandingLiveStats(health.publicStats, health.storage);
+    } catch (_) {
+      // keep current state.setupRequired on network hiccup
+    }
+    showLanding({ skipHistory: true });
   }
 
   function loadPendingApprovalInfo() {
@@ -750,16 +798,51 @@
     pendingApprovalTimer = setInterval(pollPendingApprovalStatus, 5000);
   }
 
-  function showLogin(mode) {
-    setAuthMode(mode || (state.setupRequired ? 'setup' : 'login'));
+  function syncLandingAuthLabels() {
+    const setupMode = Boolean(state.setupRequired);
+    if (els.landingStartBtn) {
+      els.landingStartBtn.textContent = setupMode ? 'Setup Admin' : 'Create Account';
+    }
+    if (els.landingHeroCtaBtn) {
+      els.landingHeroCtaBtn.textContent = setupMode ? 'Initial Admin Setup' : 'Sign In to Portal';
+    }
+    if (els.landingHeroRegisterBtn) {
+      els.landingHeroRegisterBtn.classList.toggle('hidden', setupMode);
+    }
+  }
+
+  function showLanding(options = {}) {
+    stopPendingApprovalPolling();
+    syncLandingAuthLabels();
+    if (els.landingScreen) els.landingScreen.classList.remove('hidden');
+    els.loginScreen.classList.add('hidden');
+    els.appShell.classList.add('hidden');
+    if (!options.skipHistory && window.location.hash) {
+      window.history.pushState(null, '', window.location.pathname || '/');
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
+  function showLogin(mode, options = {}) {
+    const targetMode = mode || (state.setupRequired ? 'setup' : 'login');
+    setAuthMode(targetMode);
+    if (els.landingScreen) els.landingScreen.classList.add('hidden');
     els.loginScreen.classList.remove('hidden');
     els.appShell.classList.add('hidden');
+    if (!options.skipHistory) {
+      const targetHash = `#${targetMode}`;
+      if (window.location.hash !== targetHash) {
+        window.history.pushState(null, '', targetHash);
+      }
+    }
     startPendingApprovalPolling();
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
   function showApp() {
     stopPendingApprovalPolling();
     if (els.authApprovalWatch) els.authApprovalWatch.classList.add('hidden');
+    if (els.landingScreen) els.landingScreen.classList.add('hidden');
     els.loginScreen.classList.add('hidden');
     els.appShell.classList.remove('hidden');
     updateUserUI();
@@ -4632,7 +4715,7 @@
 
   async function applyRouteFromHash() {
     const raw = (window.location.hash || '').replace(/^#/, '');
-    if (!raw || raw === 'dashboard') {
+    if (!raw || raw === 'dashboard' || raw === 'home' || raw === 'login' || raw === 'register' || raw === 'setup') {
       await openDashboard({ skipHistory: true });
       return;
     }
@@ -4789,7 +4872,9 @@
     loadNotifications(false);
     loadMessageSummary(true);
     startNotifPolling();
-    if (forceDashboard || !window.location.hash) {
+    const rawHash = (window.location.hash || '').replace(/^#/, '');
+    const isAuthHash = rawHash === 'login' || rawHash === 'register' || rawHash === 'setup';
+    if (forceDashboard || !rawHash || isAuthHash) {
       pushRoute('dashboard', true);
     }
     await applyRouteFromHash();
@@ -4801,14 +4886,23 @@
       state.authRequired = true;
       state.setupRequired = Boolean(health.setupRequired);
       updateStoragePill(health.storage);
+      updateLandingLiveStats(health.publicStats, health.storage);
     } catch {
-      showLogin('login');
+      showLanding({ skipHistory: true });
       showToast('Could not connect to portal server.', true);
       return;
     }
 
     if (!state.token) {
-      showLogin();
+      const rawHash = (window.location.hash || '').replace(/^#/, '');
+      const hasPending = Boolean(loadPendingApprovalInfo());
+      if (rawHash === 'login' || rawHash === 'register' || rawHash === 'setup') {
+        showLogin(rawHash === 'setup' && !state.setupRequired ? 'login' : rawHash, { skipHistory: true });
+      } else if (hasPending) {
+        showLogin('login', { skipHistory: true });
+      } else {
+        showLanding({ skipHistory: true });
+      }
       return;
     }
 
@@ -5269,7 +5363,7 @@
     closeNotifDrawer();
     closeSidebar();
     resetWorkspaceDom();
-    await refreshAuthStatusAndShowLogin();
+    await refreshAuthStatusAndShowLanding();
   }
 
   els.navLogoutBtn.addEventListener('click', () => {
@@ -7149,6 +7243,15 @@
   });
 
   window.addEventListener('popstate', () => {
+    if (!state.token) {
+      const rawHash = (window.location.hash || '').replace(/^#/, '');
+      if (rawHash === 'login' || rawHash === 'register' || rawHash === 'setup') {
+        showLogin(rawHash === 'setup' && !state.setupRequired ? 'login' : rawHash, { skipHistory: true });
+      } else {
+        showLanding({ skipHistory: true });
+      }
+      return;
+    }
     applyRouteFromHash().catch((err) => showToast(err.message, true));
   });
 
@@ -7499,6 +7602,10 @@
     if (els.navInstallAppBtn) {
       els.navInstallAppBtn.classList.toggle('hidden', !visible);
     }
+    if (els.landingInstallBtn) {
+      els.landingInstallBtn.classList.toggle('hidden', !visible);
+      els.landingInstallBtn.textContent = showIosHint && !canInstallNative ? 'How to Install' : 'Install App';
+    }
     if (els.authInstallBanner) {
       els.authInstallBanner.classList.toggle('hidden', !visible);
       if (els.authInstallSub) {
@@ -7542,8 +7649,35 @@
       showToast('RDA L1 Portal installed! You can now open it from your Home Screen or Apps.');
     });
   }
+  if (els.landingScreen) {
+    els.landingScreen.querySelectorAll('a[data-scroll-target]').forEach((link) => {
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        const targetEl = document.getElementById(link.dataset.scrollTarget || '');
+        if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth' });
+      });
+    });
+  }
+  if (els.landingBrandLink) {
+    els.landingBrandLink.addEventListener('click', (e) => {
+      e.preventDefault();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
+  const openLandingLogin = () => showLogin(state.setupRequired ? 'setup' : 'login');
+  const openLandingRegister = () => showLogin(state.setupRequired ? 'setup' : 'register');
+  if (els.landingSigninBtn) els.landingSigninBtn.addEventListener('click', openLandingLogin);
+  if (els.landingHeroCtaBtn) els.landingHeroCtaBtn.addEventListener('click', openLandingLogin);
+  if (els.landingSecurityCtaBtn) els.landingSecurityCtaBtn.addEventListener('click', openLandingLogin);
+  if (els.landingFooterSigninBtn) els.landingFooterSigninBtn.addEventListener('click', openLandingLogin);
+  if (els.landingStartBtn) els.landingStartBtn.addEventListener('click', openLandingRegister);
+  if (els.landingHeroRegisterBtn) els.landingHeroRegisterBtn.addEventListener('click', openLandingRegister);
+  if (els.landingFooterRegisterBtn) els.landingFooterRegisterBtn.addEventListener('click', openLandingRegister);
+  if (els.authBackHomeBtn) els.authBackHomeBtn.addEventListener('click', () => showLanding());
+
   if (els.navInstallAppBtn) els.navInstallAppBtn.addEventListener('click', triggerInstallApp);
   if (els.authInstallBtn) els.authInstallBtn.addEventListener('click', triggerInstallApp);
+  if (els.landingInstallBtn) els.landingInstallBtn.addEventListener('click', triggerInstallApp);
   updateInstallAppUI();
 
   init();
