@@ -1563,6 +1563,8 @@ textarea.field-control {
   }
   .no-print,
   .docs-panel,
+  .doc-ocr-box,
+  .doc-ocr-table-wrap,
   .ocr-analysis-box,
   .ocr-table-wrap {
     display: none !important;
@@ -3744,8 +3746,9 @@ textarea.field-control {
 
 /* Contractor Supporting Documents / PDF Attachments */
 .docs-panel {
-  margin-top: 16px;
-  margin-bottom: 16px;
+  margin-top: 18px;
+  margin-bottom: 18px;
+  padding: 20px 22px;
 }
 .docs-panel-head {
   display: flex;
@@ -3753,27 +3756,41 @@ textarea.field-control {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
+}
+.docs-panel-head h3 {
+  margin: 0 0 5px;
+  font-size: 1.05rem;
+  color: var(--text);
+}
+.docs-panel-head .muted {
+  margin: 0;
+  line-height: 1.5;
 }
 .docs-upload-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  background: #f8fafc;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--surface-soft);
   border: 1px dashed #cbd5e1;
   border-radius: 10px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 .docs-upload-bar select,
 .docs-upload-bar input[type="text"] {
-  padding: 7px 10px;
+  min-height: 36px;
+  padding: 7px 11px;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   font: inherit;
   font-size: 0.84rem;
   background: #ffffff;
+  color: var(--text);
+}
+.docs-upload-bar .btn {
+  min-height: 36px;
 }
 .docs-upload-bar input[type="text"] {
   flex: 1 1 180px;
